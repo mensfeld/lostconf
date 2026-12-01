@@ -20,7 +20,9 @@ const tree: FileTree = {
     'commons/node_modules',
     'tests',
     'tests/utils',
-    'src'
+    'src',
+    'packages',
+    'packages/legacy'
   ]),
   basePath: '/project'
 };
@@ -48,6 +50,16 @@ describe('jestConfigParser', () => {
 
     expect(stale('commons/jest.config.json', content)).toEqual(['1:/build/']);
     expect(stale('jest.config.json', '{"testPathIgnorePatterns": ["/setup\\\\.ts$"]}')).toEqual([]);
+  });
+
+  it('should replace every <rootDir> in ignore patterns as text, keeping the trailing /', () => {
+    const root = JSON.stringify({ testPathIgnorePatterns: ['^<rootDir>/packages/legacy/'] });
+    const nested = JSON.stringify({
+      testPathIgnorePatterns: ['<rootDir>/util/', '<rootDir>/missing/|<rootDir>/utils/']
+    });
+
+    expect(stale('jest.config.json', root)).toEqual([]);
+    expect(stale('tests/jest.config.json', nested)).toEqual(['1:<rootDir>/util/']);
   });
 
   it('should test ignore patterns only against paths below the rootDir', () => {
@@ -80,6 +92,25 @@ describe('jestConfigParser', () => {
     });
 
     expect(stale('jest.config.json', content)).toEqual(['1:src']);
+  });
+
+  it('should test ignore patterns only below the rootDir option', () => {
+    const content = JSON.stringify({
+      rootDir: 'tests',
+      testPathIgnorePatterns: ['/src/', 'utils']
+    });
+
+    expect(stale('jest.config.json', content)).toEqual(['1:/src/']);
+  });
+
+  it('should keep absolute roots and collectCoverageFrom values when the rootDir option is set', () => {
+    const content = JSON.stringify({
+      rootDir: 'tests',
+      collectCoverageFrom: ['/utils/*.ts'],
+      roots: ['/utils']
+    });
+
+    expect(stale('jest.config.json', content)).toEqual(['1:/utils/*.ts', '1:/utils']);
   });
 
   it('should report the line of values with JSON escapes', () => {

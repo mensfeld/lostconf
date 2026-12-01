@@ -31,7 +31,7 @@ function replaceRootDir(value: string, rootDir: string): string {
   if (!value.startsWith(ROOT_DIR_TAG)) {
     return value;
   }
-  return path.posix.join(rootDir, value.slice(ROOT_DIR_TAG.length)) || '.';
+  return path.posix.join(rootDir, value.slice(ROOT_DIR_TAG.length));
 }
 
 /** Resolve a value Jest reads relative to the rootDir (roots, collectCoverageFrom), keeping a leading ! */
@@ -44,18 +44,16 @@ function resolveFromRootDir(value: string, rootDir: string): string {
   if (path.posix.isAbsolute(rest)) {
     return value;
   }
-  return bang + (path.posix.join(rootDir, rest) || '.');
+  return bang + path.posix.join(rootDir, rest);
 }
 
 /**
- * Replace a leading <rootDir> as Jest does for ignore patterns: path.resolve() of the
- * rootDir, with the scan root as /, so the trailing / is dropped
+ * Replace every <rootDir> as Jest does for ignore patterns: plain text substitution of the
+ * rootDir path, with the scan root as /
  */
-function replaceRootDirAbsolute(value: string, rootDirPath: string): string {
-  if (!value.startsWith(ROOT_DIR_TAG)) {
-    return value;
-  }
-  return path.posix.resolve('/', rootDirPath, './' + value.slice(ROOT_DIR_TAG.length));
+function replaceRootDirInRegex(value: string, rootDirPath: string): string {
+  const absoluteRootDir = rootDirPath === '.' ? '' : '/' + rootDirPath;
+  return value.replaceAll(ROOT_DIR_TAG, absoluteRootDir);
 }
 
 /** Parse jest.config.json and extract patterns */
@@ -96,7 +94,7 @@ function parseJestConfig(filename: string, content: string): Pattern[] {
 
         patterns.push({
           value,
-          resolvedValue: replaceRootDirAbsolute(value, rootDirPath),
+          resolvedValue: replaceRootDirInRegex(value, rootDirPath),
           type: PatternType.REGEX,
           line: lineInfo?.line ?? 1,
           column: lineInfo?.column,
