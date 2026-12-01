@@ -94,6 +94,21 @@ describe('jestConfigParser', () => {
     expect(stale('jest.config.json', content)).toEqual(['1:src']);
   });
 
+  it('should drop a trailing / from the rootDir option', () => {
+    const current = JSON.stringify({
+      rootDir: './',
+      testPathIgnorePatterns: ['__perf__', '<rootDir>/commons/src/']
+    });
+    const tests = JSON.stringify({
+      rootDir: 'tests/',
+      testPathIgnorePatterns: ['<rootDir>/utils/', 'utils'],
+      roots: ['<rootDir>/utils', 'utils']
+    });
+
+    expect(stale('jest.config.json', current)).toEqual([]);
+    expect(stale('jest.config.json', tests)).toEqual([]);
+  });
+
   it('should test ignore patterns only below the rootDir option', () => {
     const content = JSON.stringify({
       rootDir: 'tests',

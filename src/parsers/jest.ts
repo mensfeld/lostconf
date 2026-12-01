@@ -73,7 +73,9 @@ function parseJestConfig(filename: string, content: string): Pattern[] {
 
   const lineMap = buildLineMap(content);
   const configDir = path.posix.dirname(filename.replace(/\\/g, '/'));
-  const rootDir = typeof config.rootDir === 'string' ? config.rootDir : '.';
+  // Jest resolves the rootDir with path.resolve(), which drops a trailing /
+  const rootDir =
+    typeof config.rootDir === 'string' ? config.rootDir.replace(/(.)\/+$/, '$1') : '.';
   const rootDirPath = path.posix.join(configDir, rootDir);
 
   // Path ignore patterns: Jest tests them as regexes against the absolute path
