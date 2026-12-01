@@ -34,6 +34,7 @@ describe('rubocopParser', () => {
 Style/Documentation:
   Include:
     - !ruby/regexp /\\Alib\\/.*\\.rb\\z/
+    - !ruby/regexp /\\Aapp\\/.*\\.rb\\Z/
 `;
     const regexps = rubocopParser
       .parse('.rubocop.yml', content)
@@ -52,6 +53,13 @@ Style/Documentation:
         resolvedValue: '^lib\\/.*\\.rb$',
         type: PatternType.REGEX,
         line: 7,
+        column: 20
+      },
+      {
+        value: '/\\Aapp\\/.*\\.rb\\Z/',
+        resolvedValue: '^app\\/.*\\.rb$',
+        type: PatternType.REGEX,
+        line: 8,
         column: 20
       }
     ]);
@@ -72,6 +80,8 @@ Style/Documentation:
   Exclude:
     - !ruby/regexp /\\.PB\\.rb$/i
     - !ruby/regexp /lib\\/(/
+    - !ruby/regexp /lib\\/\\h+\\.rb$/
+    - !ruby/regexp /lib\\/[[:alpha:]]+\\.rb$/
 `;
     expect(rubocopParser.parse('.rubocop.yml', content)).toEqual([]);
   });
@@ -100,6 +110,21 @@ Style/Documentation:
     - !ruby/regexp /^nothing\\/\\w+\\.rb$/
 `;
     expect(stale('.rubocop.yml', content)).toEqual(['6:regex:no_matches:/^nothing\\/\\w+\\.rb$/']);
+  });
+
+  it('should report a !ruby/regexp entry with a space or # at its own line and column', () => {
+    const content = `AllCops:
+  Exclude:
+    - db/schema.rb
+    - !ruby/regexp /nomatch bar/ # a comment
+    - !ruby/regexp /nomatch#b/
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.slice(1).map((p) => [p.value, p.line, p.column])).toEqual([
+      ['/nomatch bar/', 4, 20],
+      ['/nomatch#b/', 5, 20]
+    ]);
   });
 
   it('should match a !ruby/regexp entry in a nested config against paths relative to it', () => {

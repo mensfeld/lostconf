@@ -23,8 +23,8 @@ const rubyRegexpTag: ScalarTag = {
 
 interface RubocopConfig {
   AllCops?: {
-    Exclude?: string[];
-    Include?: string[];
+    Exclude?: (string | RubyRegexp)[];
+    Include?: (string | RubyRegexp)[];
   };
   [key: string]: unknown;
 }
@@ -129,7 +129,8 @@ function rubyRegexpToSource(raw: string): string | null {
   const source = match[1].replace(/\\(.)/gs, (escape: string, char: string) =>
     char === 'A' ? '^' : char === 'z' || char === 'Z' ? '$' : escape
   );
-  return isValidRegex(source) ? source : null;
+  // The unicode flag rejects Ruby syntax that a flagless JS RegExp reads differently (\h, [[:alpha:]])
+  return isValidRegex(source, 'u') ? source : null;
 }
 
 /** Build a map of string values to their line numbers */
@@ -142,9 +143,12 @@ function buildLineMap(content: string): Map<string, { line: number; column?: num
     const lineNum = i + 1;
 
     // Match YAML list items: - value or - "value" or - 'value', optionally tagged (- !ruby/regexp /re/)
-    const listMatch = line.match(/^\s*-\s+(?:!\S+\s+)?(?:"([^"]+)"|'([^']+)'|([^\s#]+))/);
+    // An unquoted tagged value may hold spaces and # (- !ruby/regexp /a b#c/), so it runs to a ' #' comment
+    const listMatch = line.match(
+      /^\s*-\s+(?:!\S+\s+(?:"([^"]+)"|'([^']+)'|(.*?))(?:\s+#.*)?\s*$|(?:"([^"]+)"|'([^']+)'|([^\s#]+)))/
+    );
     if (listMatch) {
-      const value = listMatch[1] || listMatch[2] || listMatch[3];
+      const value = listMatch.slice(1).find(Boolean);
       if (value && !map.has(value)) {
         map.set(value, { line: lineNum, column: line.indexOf(value) + 1 });
       }

@@ -20,9 +20,9 @@ export function regexMatches(pattern: string, files: Iterable<string>): string[]
 }
 
 /** Check if a pattern is a valid regex */
-export function isValidRegex(pattern: string): boolean {
+export function isValidRegex(pattern: string, flags?: string): boolean {
   try {
-    new RegExp(pattern);
+    new RegExp(pattern, flags);
     return true;
   } catch {
     return false;
