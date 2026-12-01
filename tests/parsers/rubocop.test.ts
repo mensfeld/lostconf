@@ -112,18 +112,27 @@ Style/Documentation:
     expect(stale('.rubocop.yml', content)).toEqual(['6:regex:no_matches:/^nothing\\/\\w+\\.rb$/']);
   });
 
-  it('should report a !ruby/regexp entry with a space or # at its own line and column', () => {
+  it('should report plain, quoted and tagged entries at their own line and column', () => {
     const content = `AllCops:
   Exclude:
     - db/schema.rb
+    - "app/a.rb"
+    - 'lib/*.rb'
+    - !ruby/regexp '/quoted_single/'
+    - !ruby/regexp "/quoted_double/"
     - !ruby/regexp /nomatch bar/ # a comment
-    - !ruby/regexp /nomatch#b/
+    - !ruby/regexp /nomatch#b/${'  '}
 `;
     const patterns = rubocopParser.parse('.rubocop.yml', content);
 
-    expect(patterns.slice(1).map((p) => [p.value, p.line, p.column])).toEqual([
-      ['/nomatch bar/', 4, 20],
-      ['/nomatch#b/', 5, 20]
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([
+      ['db/schema.rb', 3, 7],
+      ['app/a.rb', 4, 8],
+      ['lib/*.rb', 5, 8],
+      ['/quoted_single/', 6, 21],
+      ['/quoted_double/', 7, 21],
+      ['/nomatch bar/', 8, 20],
+      ['/nomatch#b/', 9, 20]
     ]);
   });
 

@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Text output always leaves at least two spaces between location, pattern and reason, also when a value fills or overflows its column, and pads the pattern column by its visible width when colors are on
 - Config discovery skips the same default-ignored directories as the file scan (`vendor`, `.venv`, `venv`, `.tox`, `coverage`, `.next`, `__pycache__`, ...), so configs inside them (e.g. vendored gems) are no longer checked
 - Jest `*PathIgnorePatterns` are always matched as regexes against the absolute path of files and directories below the `rootDir` (e.g. `__perf__`, `/node_modules/`), `<rootDir>` and the `rootDir` option are resolved as Jest does, and values with JSON escapes are reported at their real line, instead of reporting present paths as stale
-- RuboCop `!ruby/regexp` entries in `Exclude`/`Include` are checked as regexps (Ruby `\A`, `\z`, `\Z` anchors mapped, entries with flags skipped) at their real line, instead of being reported as missing absolute paths at line 1; plain strings are always matched as paths or globs, never as regexps (e.g. `lib/c++_ext.rb`)
+- RuboCop `!ruby/regexp` entries in `Exclude`/`Include` are checked as regexps (Ruby `\A`, `\z`, `\Z` anchors mapped; entries with flags or Ruby-only syntax such as `\h` or `[[:alpha:]]` skipped) at their real line, instead of being reported as missing absolute paths at line 1; plain strings are always matched as paths or globs, never as regexps (e.g. `lib/c++_ext.rb`)
 
 ## [0.5.0] - 2026-11-10
 

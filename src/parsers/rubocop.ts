@@ -143,12 +143,15 @@ function buildLineMap(content: string): Map<string, { line: number; column?: num
     const lineNum = i + 1;
 
     // Match YAML list items: - value or - "value" or - 'value', optionally tagged (- !ruby/regexp /re/)
-    // An unquoted tagged value may hold spaces and # (- !ruby/regexp /a b#c/), so it runs to a ' #' comment
-    const listMatch = line.match(
-      /^\s*-\s+(?:!\S+\s+(?:"([^"]+)"|'([^']+)'|(.*?))(?:\s+#.*)?\s*$|(?:"([^"]+)"|'([^']+)'|([^\s#]+)))/
-    );
+    const listMatch = line.match(/^\s*-\s+(!\S+\s+)?(?:"([^"]+)"|'([^']+)'|([^\s#]+))/);
     if (listMatch) {
-      const value = listMatch.slice(1).find(Boolean);
+      let value = listMatch[2] || listMatch[3] || listMatch[4];
+      if (listMatch[1] && listMatch[4]) {
+        // An unquoted tagged value may hold spaces and # (- !ruby/regexp /a b#c/), so it runs to a ' #' comment
+        const rest = line.slice(listMatch[0].length - listMatch[4].length);
+        const comment = rest.search(/\s#/);
+        value = (comment === -1 ? rest : rest.slice(0, comment)).trimEnd();
+      }
       if (value && !map.has(value)) {
         map.set(value, { line: lineNum, column: line.indexOf(value) + 1 });
       }

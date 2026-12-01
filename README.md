@@ -205,7 +205,7 @@ lostconf extracts and validates three types of patterns from configuration files
 - **Jest**: Test paths, coverage paths, roots and path ignore patterns (as regexes, with `<rootDir>` and `rootDir` resolved).
 - **Biome**: Ignore/include patterns across files, linter, and formatter sections
 - **Python Tools** (pytest, mypy, ruff, black, isort, flake8, pylint, bandit): Source paths, test paths, exclude patterns
-- **RuboCop**: Exclude/Include patterns in AllCops and in each cop. `!ruby/regexp` entries are checked as regexps against config-relative paths; entries with flags are skipped.
+- **RuboCop**: Exclude/Include patterns in AllCops and in each cop. `!ruby/regexp` entries are checked as regexps against config-relative paths; entries with flags or with Ruby-only syntax that JavaScript reads differently (e.g., `\h`, `[[:alpha:]]`) are skipped.
 - **Go** (golangci-lint): Skip directories and files
 - **Rust** (rustfmt, clippy): Ignored file patterns
 - **Java** (checkstyle, pmd, spotbugs): Suppression files and source paths
