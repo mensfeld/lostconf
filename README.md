@@ -202,7 +202,7 @@ lostconf extracts and validates three types of patterns from configuration files
 **Linter-Specific Configs**
 - **ESLint/Prettier/Stylelint**: Ignore patterns
 - **TypeScript**: Files in `exclude`/`include` arrays
-- **Jest**: Test paths, coverage directories, module path mappings
+- **Jest**: Test paths, coverage paths, roots and path ignore patterns (as regexes, with `<rootDir>` and `rootDir` resolved).
 - **Biome**: Ignore/include patterns across files, linter, and formatter sections
 - **Python Tools** (pytest, mypy, ruff, black, isort, flake8, pylint, bandit): Source paths, test paths, exclude patterns
 - **RuboCop**: Exclude/Include patterns in AllCops

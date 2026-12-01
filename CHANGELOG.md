@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Credo values outside `files.included`/`files.excluded` and `requires` (e.g. check params such as `ignore_names`) and clang-format `IncludeCategories` regexes and `SortIncludes` values are no longer checked as file patterns: they match module names, `#include` spellings and sort modes, not files
 - Text output always leaves at least two spaces between location, pattern and reason, also when a value fills or overflows its column, and pads the pattern column by its visible width when colors are on
 - Config discovery skips the same default-ignored directories as the file scan (`vendor`, `.venv`, `venv`, `.tox`, `coverage`, `.next`, `__pycache__`, ...), so configs inside them (e.g. vendored gems) are no longer checked
+- Jest `*PathIgnorePatterns` are always matched as regexes against the absolute path of files and directories below the `rootDir` (e.g. `__perf__`, `/node_modules/`), `<rootDir>` and the `rootDir` option are resolved as Jest does, and values with JSON escapes are reported at their real line, instead of reporting present paths as stale
 
 ## [0.5.0] - 2026-11-10
 
