@@ -42,7 +42,11 @@ export interface Pattern {
   matchDirectories?: boolean;
   /** Whether a leading ! is a literal character, not a negation (e.g., \!pattern in an ignore file) */
   literalBang?: boolean;
-  /** Base path for relative patterns */
+  /** Value to match when it differs from the raw value (e.g., <rootDir> replaced) */
+  resolvedValue?: string;
+  /** Whether a regex is tested against the absolute path of files and directories (e.g., Jest ignore patterns) */
+  absolutePathRegex?: boolean;
+  /** Directory, relative to the scan root, that an absolutePathRegex regex is limited to (e.g., the Jest rootDir) */
   basePath?: string;
 }
 

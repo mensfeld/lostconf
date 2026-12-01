@@ -30,14 +30,19 @@ export function validatePattern(
   }
 
   const { configBasePath } = options;
+  const value = pattern.resolvedValue ?? pattern.value;
+
+  if (pattern.absolutePathRegex && pattern.type === PatternType.REGEX) {
+    return validateAbsolutePathRegexPattern(value, tree, pattern.basePath);
+  }
 
   if (pattern.anyDepth && pattern.type === PatternType.PATH) {
-    return validateAnyDepthPathPattern(pattern.value, tree, configBasePath);
+    return validateAnyDepthPathPattern(value, tree, configBasePath);
   }
 
   // Resolve pattern relative to config file location
-  let resolvedPattern = pattern.anyDepth ? path.join('**', pattern.value) : pattern.value;
-  if (configBasePath && !path.isAbsolute(pattern.value)) {
+  let resolvedPattern = pattern.anyDepth ? path.join('**', value) : value;
+  if (configBasePath && !path.isAbsolute(value)) {
     resolvedPattern = path.join(configBasePath, resolvedPattern);
   }
 
@@ -66,7 +71,7 @@ export function validatePattern(
 
     case PatternType.REGEX:
       // A regex is matched against file paths, so the config dir is never part of its text
-      return validateRegexPattern(pattern.value, tree.files, configBasePath);
+      return validateRegexPattern(value, tree.files, configBasePath);
 
     default:
       return { valid: true };
@@ -159,6 +164,31 @@ function validateRegexPattern(
       regex.test(file) ||
       (prefix && file.startsWith(prefix) && regex.test(file.slice(prefix.length)))
     ) {
+      return { valid: true };
+    }
+  }
+  return { valid: false, reason: 'no_matches' };
+}
+
+/** Validate a regex tested against absolute paths below a base path, with the scan root as / */
+function validateAbsolutePathRegexPattern(
+  patternValue: string,
+  tree: FileTree,
+  basePath = '.'
+): { valid: boolean; reason?: StaleReason } {
+  if (!isValidRegex(patternValue)) {
+    return { valid: false, reason: 'invalid_pattern' };
+  }
+
+  const regex = new RegExp(patternValue);
+  const prefix = basePath === '.' ? '' : basePath + '/';
+  for (const file of tree.files) {
+    if (file.startsWith(prefix) && regex.test('/' + file)) {
+      return { valid: true };
+    }
+  }
+  for (const dir of tree.directories) {
+    if ((dir + '/').startsWith(prefix) && regex.test('/' + dir + '/')) {
       return { valid: true };
     }
   }

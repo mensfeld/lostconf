@@ -227,6 +227,17 @@ describe('validatePattern', () => {
     it('should report a regex that matches no file', () => {
       expect(isValid('\\.nothing$')).toBe(false);
     });
+
+    it('should match the resolved value instead of the raw value', () => {
+      const pattern: Pattern = {
+        value: '\\.nothing$',
+        resolvedValue: '^docs/',
+        type: PatternType.REGEX,
+        line: 1
+      };
+
+      expect(validatePattern(pattern, tree, { configBasePath: 'sub' }).valid).toBe(true);
+    });
   });
 
   describe('default-ignored directories', () => {
