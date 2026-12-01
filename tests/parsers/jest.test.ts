@@ -9,7 +9,8 @@ const tree: FileTree = {
     'commons/src/a.test.ts',
     'commons/src/__perf__/bench.ts',
     'tests/utils/test-utils.ts',
-    'src/a.test.ts'
+    'src/a.test.ts',
+    'setup.ts'
   ]),
   directories: new Set([
     'commons',
@@ -46,6 +47,7 @@ describe('jestConfigParser', () => {
     });
 
     expect(stale('commons/jest.config.json', content)).toEqual(['1:/build/']);
+    expect(stale('jest.config.json', '{"testPathIgnorePatterns": ["/setup\\\\.ts$"]}')).toEqual([]);
   });
 
   it('should test ignore patterns only against paths below the rootDir', () => {
