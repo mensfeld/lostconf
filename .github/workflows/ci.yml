@@ -29,8 +29,14 @@ jobs:
       - name: Build
         run: npm run build
 
+      # vitest 4 needs Node 20+, so on Node 18 only check that the built CLI runs
       - name: Run tests
+        if: matrix.node-version != '18.x'
         run: npm test
+
+      - name: Run CLI on the repository
+        if: matrix.node-version == '18.x'
+        run: npm run selfcheck
 
       - name: Lint
         run: npm run lint
