@@ -229,7 +229,7 @@ describe('validatePattern', () => {
     });
 
     it('should match the resolved value instead of the raw value', () => {
-      const pattern = {
+      const pattern: Pattern = {
         value: '\\.nothing$',
         resolvedValue: '^docs/',
         type: PatternType.REGEX,
