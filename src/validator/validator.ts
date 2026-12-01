@@ -71,7 +71,7 @@ export function validatePattern(
 
     case PatternType.REGEX:
       // A regex is matched against file paths, so the config dir is never part of its text
-      return validateRegexPattern(pattern.value, tree.files, configBasePath);
+      return validateRegexPattern(value, tree.files, configBasePath);
 
     default:
       return { valid: true };

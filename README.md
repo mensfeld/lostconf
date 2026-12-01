@@ -123,7 +123,7 @@ lostconf supports **67+ configuration files** from popular tools across **15+ la
 | | ESLint Flat Config | `eslint.config.json` | Patterns in `ignores` and `files` arrays (JSON only) |
 | | Prettier | `.prettierignore` | File paths and glob patterns in ignore list |
 | | TypeScript | `tsconfig.json` | Files in `exclude`, `include` arrays |
-| | Jest | `jest.config.json` | Test paths, coverage paths, module paths |
+| | Jest | `jest.config.json` | Test paths, coverage paths, roots, path ignore patterns |
 | | Stylelint | `.stylelintignore`, `.stylelintrc.json` | File paths and glob patterns, ignore patterns in config |
 | | Biome | `biome.json`, `biome.jsonc` | Patterns in `files.ignore`, `linter.ignore`, `formatter.ignore` |
 | | Deno | `deno.json`, `deno.jsonc` | Global `exclude`, `lint.exclude/include`, `fmt.exclude/include`, `test.exclude/include` |

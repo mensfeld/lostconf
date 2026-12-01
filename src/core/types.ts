@@ -46,7 +46,7 @@ export interface Pattern {
   resolvedValue?: string;
   /** Whether a regex is tested against the absolute path of files and directories (e.g., Jest ignore patterns) */
   absolutePathRegex?: boolean;
-  /** Base path for relative patterns */
+  /** Directory, relative to the scan root, that an absolutePathRegex regex is limited to (e.g., the Jest rootDir) */
   basePath?: string;
 }
 
