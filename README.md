@@ -136,7 +136,7 @@ lostconf supports **67+ configuration files** from popular tools across **15+ la
 | | Bandit | `.bandit` | Exclude directories, exclude files |
 | | Pyright | `pyrightconfig.json` | `include`, `exclude`, `ignore`, `extraPaths` patterns |
 | **SQL** | SQLFluff | `.sqlfluff`, `setup.cfg` | Template paths, library paths |
-| **Ruby** | RuboCop | `.rubocop.yml` | Exclude patterns, Include patterns in AllCops |
+| **Ruby** | RuboCop | `.rubocop.yml` | Exclude and Include patterns in AllCops and in each cop |
 | | Brakeman | `config/brakeman.yml`, `.brakeman.yml` | Patterns in `skip-files` and `only-files` |
 | | Reek | `.reek.yml`, `.reek`, `config.reek` | Directory paths in `exclude_paths` |
 | | bundler-audit | `.bundler-audit.yml` | None: `ignore` holds advisory IDs, not paths |
@@ -205,7 +205,7 @@ lostconf extracts and validates three types of patterns from configuration files
 - **Jest**: Test paths, coverage paths, roots and path ignore patterns (as regexes, with `<rootDir>` and `rootDir` resolved).
 - **Biome**: Ignore/include patterns across files, linter, and formatter sections
 - **Python Tools** (pytest, mypy, ruff, black, isort, flake8, pylint, bandit): Source paths, test paths, exclude patterns
-- **RuboCop**: Exclude/Include patterns in AllCops
+- **RuboCop**: Exclude/Include patterns in AllCops and in each cop. `!ruby/regexp` entries are checked as regexps against config-relative paths; entries with flags are skipped.
 - **Go** (golangci-lint): Skip directories and files
 - **Rust** (rustfmt, clippy): Ignored file patterns
 - **Java** (checkstyle, pmd, spotbugs): Suppression files and source paths
