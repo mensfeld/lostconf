@@ -3,16 +3,28 @@
  */
 
 import { parse as parseYaml } from 'yaml';
+import type { ScalarTag } from 'yaml';
 import type { Pattern } from '../core/types.js';
 import { PatternType } from '../core/types.js';
 import type { Parser } from '../plugin/types.js';
 import { isGlobPattern } from '../validator/glob.js';
-import { looksLikeRegex } from '../validator/regex.js';
+import { isValidRegex } from '../validator/regex.js';
+
+/** A RuboCop `!ruby/regexp /source/flags` value */
+class RubyRegexp {
+  constructor(readonly raw: string) {}
+}
+
+/** Resolves `!ruby/regexp` scalars instead of dropping the tag (RuboCop matches them as regexps) */
+const rubyRegexpTag: ScalarTag = {
+  tag: '!ruby/regexp',
+  resolve: (str: string) => new RubyRegexp(str.trim())
+};
 
 interface RubocopConfig {
   AllCops?: {
-    Exclude?: string[];
-    Include?: string[];
+    Exclude?: (string | RubyRegexp)[];
+    Include?: (string | RubyRegexp)[];
   };
   [key: string]: unknown;
 }
@@ -23,7 +35,7 @@ function parseRubocop(_filename: string, content: string): Pattern[] {
 
   let config: RubocopConfig;
   try {
-    config = parseYaml(content) as RubocopConfig;
+    config = parseYaml(content, { customTags: [rubyRegexpTag] }) as RubocopConfig;
   } catch {
     return patterns;
   }
@@ -70,12 +82,23 @@ function extractPatterns(
   }
 
   for (const value of values) {
-    if (typeof value !== 'string') {
+    if (value instanceof RubyRegexp) {
+      const source = rubyRegexpToSource(value.raw);
+      if (source === null) {
+        continue;
+      }
+      const lineInfo = lineMap.get(value.raw);
+      patterns.push({
+        value: value.raw,
+        resolvedValue: source,
+        type: PatternType.REGEX,
+        line: lineInfo?.line ?? 1,
+        column: lineInfo?.column
+      });
       continue;
     }
 
-    // Skip special RuboCop patterns like !ruby/regexp
-    if (value.startsWith('!ruby/')) {
+    if (typeof value !== 'string') {
       continue;
     }
 
@@ -83,7 +106,8 @@ function extractPatterns(
     const line = lineInfo?.line ?? 1;
     const column = lineInfo?.column;
 
-    const type = determinePatternType(value);
+    // RuboCop matches a plain string as a glob (File.fnmatch?), never as a regexp
+    const type = isGlobPattern(value) ? PatternType.GLOB : PatternType.PATH;
 
     patterns.push({
       value,
@@ -94,15 +118,19 @@ function extractPatterns(
   }
 }
 
-/** Determine pattern type */
-function determinePatternType(value: string): PatternType {
-  if (looksLikeRegex(value)) {
-    return PatternType.REGEX;
+/** Convert a Ruby regexp literal to a JS regex source, or null when it cannot be checked faithfully */
+function rubyRegexpToSource(raw: string): string | null {
+  const match = raw.match(/^\/(.*)\/([a-z]*)$/s);
+  if (!match || match[2] !== '') {
+    // Flags (i, m, x) change what a flagless JS RegExp would match
+    return null;
   }
-  if (isGlobPattern(value)) {
-    return PatternType.GLOB;
-  }
-  return PatternType.PATH;
+  // \A, \z and \Z are not JS escapes; a path is one line, so ^ and $ match the same
+  const source = match[1].replace(/\\(.)/gs, (escape: string, char: string) =>
+    char === 'A' ? '^' : char === 'z' || char === 'Z' ? '$' : escape
+  );
+  // The unicode flag rejects Ruby syntax that a flagless JS RegExp reads differently (\h, [[:alpha:]])
+  return isValidRegex(source, 'u') ? source : null;
 }
 
 /** Build a map of string values to their line numbers */
@@ -114,10 +142,16 @@ function buildLineMap(content: string): Map<string, { line: number; column?: num
     const line = lines[i];
     const lineNum = i + 1;
 
-    // Match YAML list items: - value or - "value" or - 'value'
-    const listMatch = line.match(/^\s*-\s+(?:"([^"]+)"|'([^']+)'|([^\s#]+))/);
+    // Match YAML list items: - value or - "value" or - 'value', optionally tagged (- !ruby/regexp /re/)
+    const listMatch = line.match(/^\s*-\s+(!\S+\s+)?(?:"([^"]+)"|'([^']+)'|([^\s#]+))/);
     if (listMatch) {
-      const value = listMatch[1] || listMatch[2] || listMatch[3];
+      let value = listMatch[2] || listMatch[3] || listMatch[4];
+      if (listMatch[1] && listMatch[4]) {
+        // An unquoted tagged value may hold spaces and # (- !ruby/regexp /a b#c/), so it runs to a ' #' comment
+        const rest = line.slice(listMatch[0].length - listMatch[4].length);
+        const comment = rest.search(/\s#/);
+        value = (comment === -1 ? rest : rest.slice(0, comment)).trimEnd();
+      }
       if (value && !map.has(value)) {
         map.set(value, { line: lineNum, column: line.indexOf(value) + 1 });
       }

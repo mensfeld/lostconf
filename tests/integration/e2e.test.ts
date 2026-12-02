@@ -676,29 +676,33 @@ src/**/*.tmp`
   describe('regex patterns', () => {
     it('should treat a regex that matches a file as valid', async () => {
       await touch('lib/old_1.rb');
-      await writeRubocop(testDir, ['^lib/old_\\d+\\.rb$']);
+      await writeRubocop(testDir, ['!ruby/regexp /^lib\\/old_\\d+\\.rb$/']);
 
       expect((await run()).findings).toHaveLength(0);
     });
 
     it('should report a regex that matches no file', async () => {
       await touch('lib/new.rb');
-      await writeRubocop(testDir, ['^lib/old_\\d+\\.rb$']);
+      await writeRubocop(testDir, ['!ruby/regexp /^lib\\/old_\\d+\\.rb$/']);
 
       const findings = (await run()).findings;
       expect(findings.map((f) => [f.pattern, f.type, f.reason])).toEqual([
-        ['^lib/old_\\d+\\.rb$', 'regex', 'no_matches']
+        ['/^lib\\/old_\\d+\\.rb$/', 'regex', 'no_matches']
       ]);
     });
 
     it('should match a regex in a nested config against paths relative to its directory', async () => {
       await touch('sub/lib/x.gen.rb');
       await touch('sub/docs/a.md');
-      await writeRubocop(path.join(testDir, 'sub'), ['\\.gen\\.rb$', '^docs/', '\\.nothing$']);
+      await writeRubocop(path.join(testDir, 'sub'), [
+        '!ruby/regexp /\\.gen\\.rb$/',
+        '!ruby/regexp /^docs\\//',
+        '!ruby/regexp /\\.nothing$/'
+      ]);
 
       const findings = (await run()).findings;
       expect(findings.map((f) => [f.pattern, f.type, f.reason])).toEqual([
-        ['\\.nothing$', 'regex', 'no_matches']
+        ['/\\.nothing$/', 'regex', 'no_matches']
       ]);
     });
   });
