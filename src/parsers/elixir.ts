@@ -86,10 +86,10 @@ function skipDelimited(content: string, from: number, closer: string): number {
 /** Parse .credo.exs and extract patterns */
 function parseCredoConfig(filename: string, content: string): Pattern[] {
   const patterns: Pattern[] = [];
-  const configPath = path.posix.dirname(filename.replace(/\\/g, '/'));
+  const configDir = path.posix.dirname(filename.replace(/\\/g, '/'));
   // Credo also reads config/.credo.exs, and resolves files from the project directory either way
   const projectDir =
-    path.posix.basename(configPath) === 'config' ? path.posix.dirname(configPath) : configPath;
+    path.posix.basename(configDir) === 'config' ? path.posix.dirname(configDir) : configDir;
   const lines = content.split('\n');
   const ranges = findFileKeyRanges(content);
   const inFileKey = (offset: number) =>
