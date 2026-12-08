@@ -2,11 +2,11 @@
  * Parser for Elixir linter configuration (.credo.exs)
  */
 
+import path from 'path';
 import type { Pattern } from '../core/types.js';
 import { PatternType } from '../core/types.js';
 import type { Parser } from '../plugin/types.js';
 import { isGlobPattern } from '../validator/glob.js';
-import { looksLikeRegex } from '../validator/regex.js';
 
 /** Closing delimiter of a sigil whose opener is a bracket; any other opener closes itself */
 const SIGIL_CLOSERS: Record<string, string> = { '{': '}', '[': ']', '(': ')', '<': '>' };
@@ -80,8 +80,9 @@ function skipDelimited(content: string, from: number, closer: string): number {
 }
 
 /** Parse .credo.exs and extract patterns */
-function parseCredoConfig(_filename: string, content: string): Pattern[] {
+function parseCredoConfig(filename: string, content: string): Pattern[] {
   const patterns: Pattern[] = [];
+  const configDir = path.posix.dirname(filename.replace(/\\/g, '/'));
   const lines = content.split('\n');
   const ranges = findFileKeyRanges(content);
   const inFileKey = (offset: number) =>
@@ -95,16 +96,24 @@ function parseCredoConfig(_filename: string, content: string): Pattern[] {
     lineStart += line.length + 1;
 
     // Match Elixir regex patterns ~r"..." or ~r/.../ or ~r{...}
-    const regexMatches = line.matchAll(/~r["/{}]([^"/{}]+)["/{}]/g);
+    const sigils: [number, number][] = [];
+    const regexMatches = line.matchAll(
+      /~r(?:"((?:[^"\\]|\\.)*)"|\/((?:[^/\\]|\\.)*)\/|\{([^}]*)\})/g
+    );
     for (const match of regexMatches) {
-      const value = match[1];
-      if (!value || !inFileKey(offset + (match.index ?? 0))) continue;
+      const index = match.index ?? 0;
+      sigils.push([index, index + match[0].length]);
+      const value = match[1] ?? match[2] ?? match[3];
+      if (!value || !inFileKey(offset + index)) continue;
 
+      // Credo tests a files.excluded regex against each file's absolute path (Credo.Sources)
       patterns.push({
         value,
-        type: looksLikeRegex(value) ? PatternType.REGEX : PatternType.GLOB,
+        type: PatternType.REGEX,
         line: lineNum,
-        column: (match.index ?? 0) + 1
+        column: index + 1,
+        absolutePathRegex: true,
+        basePath: configDir
       });
     }
 
@@ -112,7 +121,9 @@ function parseCredoConfig(_filename: string, content: string): Pattern[] {
     const stringMatches = line.matchAll(/"([^"]+)"/g);
     for (const match of stringMatches) {
       const value = match[1];
-      if (!value || !inFileKey(offset + (match.index ?? 0))) continue;
+      const index = match.index ?? 0;
+      if (!value || !inFileKey(offset + index)) continue;
+      if (sigils.some(([start, end]) => index > start && index < end)) continue;
 
       // Skip if it's part of a config key or looks like a URL
       if (value.includes(':') || value.startsWith('http')) continue;
