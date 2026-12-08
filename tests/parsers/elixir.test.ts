@@ -1,6 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import { credoParser } from '../../src/parsers/elixir.js';
 import { PatternType } from '../../src/core/types.js';
+import { validatePatterns } from '../../src/validator/validator.js';
+import { FileTree } from '../../src/filetree/scanner.js';
+
+const tree: FileTree = {
+  files: new Set(['lib/a.ex', 'deps/jason/mix.exs', 'apps/web/lib/web.ex']),
+  directories: new Set(['lib', 'deps', 'deps/jason', '_build', 'apps', 'apps/web', 'apps/web/lib']),
+  basePath: '/project'
+};
+
+const stale = (configFile: string, content: string): string[] => {
+  const patterns = credoParser.parse(configFile, content);
+  return validatePatterns(configFile, patterns, 'credo', tree).map((f) => `${f.line}:${f.pattern}`);
+};
 
 describe('credoParser', () => {
   it('should ignore regexes in check params', () => {
@@ -18,6 +31,93 @@ describe('credoParser', () => {
     expect(patterns[0].value).toBe('^old_lib');
     expect(patterns[0].type).toBe(PatternType.REGEX);
     expect(patterns[0].line).toBe(1);
+  });
+
+  it('should extract the gen.config default excluded regexes as absolute-path regexes', () => {
+    const content = `%{configs: [%{
+  files: %{
+    included: ["lib/"],
+    excluded: [~r"/_build/", ~r"/deps/", ~r"/node_modules/"]
+  }
+}]}`;
+    const patterns = credoParser.parse('.credo.exs', content);
+
+    expect(patterns.map((p) => [p.value, p.type, p.absolutePathRegex, p.basePath])).toEqual([
+      ['lib/', PatternType.PATH, undefined, undefined],
+      ['/_build/', PatternType.REGEX, true, '.'],
+      ['/deps/', PatternType.REGEX, true, '.'],
+      ['/node_modules/', PatternType.REGEX, true, '.']
+    ]);
+  });
+
+  it('should extract regexes with / in a quote, slash or brace sigil', () => {
+    const content =
+      '%{configs: [%{files: %{excluded: [~r"/a\\"b/", ~r/\\/c\\//, ~r{/d/}, "gone/"]}}]}';
+    const patterns = credoParser.parse('.credo.exs', content);
+
+    expect(patterns.map((p) => [p.value, p.resolvedValue, p.type, p.column])).toEqual([
+      ['/a\\"b/', '/a"b/', PatternType.REGEX, 35],
+      ['\\/c\\/', undefined, PatternType.REGEX, 47],
+      ['/d/', undefined, PatternType.REGEX, 58],
+      ['gone/', undefined, PatternType.PATH, 67]
+    ]);
+  });
+
+  it('should skip a regex with modifiers or syntax that JavaScript reads differently', () => {
+    const content =
+      '%{configs: [%{files: %{excluded: [~r"/DEPS/"i, ~r/legacy/u, ~r"(?i)/deps/", ~r"\\Alib", ~r"/x/"]}}]}';
+    const patterns = credoParser.parse('.credo.exs', content);
+
+    expect(patterns.map((p) => p.value)).toEqual(['/x/']);
+  });
+
+  it('should type a sigil that does not look like a regex as a regex', () => {
+    const content = '%{configs: [%{files: %{excluded: [~r"legacy", ~r/old.ex/]}}]}';
+    const patterns = credoParser.parse('.credo.exs', content);
+
+    expect(patterns.map((p) => [p.value, p.type])).toEqual([
+      ['legacy', PatternType.REGEX],
+      ['old.ex', PatternType.REGEX]
+    ]);
+  });
+
+  it('should limit the regexes of a nested config to its directory', () => {
+    const content = '%{configs: [%{files: %{excluded: [~r"/deps/"]}}]}';
+
+    expect(credoParser.parse('apps/web/.credo.exs', content)[0].basePath).toBe('apps/web');
+    expect(credoParser.parse('apps\\web\\.credo.exs', content)[0].basePath).toBe('apps/web');
+  });
+
+  it('should limit the regexes of a config in a config directory to the project directory', () => {
+    const content = '%{configs: [%{files: %{excluded: [~r"/deps/"]}}]}';
+
+    expect(credoParser.parse('config/.credo.exs', content)[0].basePath).toBe('.');
+    expect(credoParser.parse('apps/web/config/.credo.exs', content)[0].basePath).toBe('apps/web');
+    expect(credoParser.parse('apps/config_x/.credo.exs', content)[0].basePath).toBe(
+      'apps/config_x'
+    );
+  });
+
+  it('should match the default excluded regexes against absolute paths', () => {
+    const content = `%{configs: [%{
+  files: %{
+    excluded: [~r"/_build/", ~r"/deps/", ~r"/node_modules/", ~r"^deps/"]
+  }
+}]}`;
+
+    expect(stale('.credo.exs', content)).toEqual(['3:/node_modules/', '3:^deps/']);
+    expect(stale('config/.credo.exs', content)).toEqual(['3:/node_modules/', '3:^deps/']);
+    expect(stale('.credo.exs', content.replace('/deps/"', '/a\\"b/"'))).toEqual([
+      '3:/a\\"b/',
+      '3:/node_modules/',
+      '3:^deps/'
+    ]);
+    expect(stale('apps/web/.credo.exs', content)).toEqual([
+      '3:/_build/',
+      '3:/deps/',
+      '3:/node_modules/',
+      '3:^deps/'
+    ]);
   });
 
   it('should extract only files included and excluded values', () => {

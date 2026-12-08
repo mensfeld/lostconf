@@ -2,14 +2,18 @@
  * Parser for Elixir linter configuration (.credo.exs)
  */
 
+import path from 'path';
 import type { Pattern } from '../core/types.js';
 import { PatternType } from '../core/types.js';
 import type { Parser } from '../plugin/types.js';
 import { isGlobPattern } from '../validator/glob.js';
-import { looksLikeRegex } from '../validator/regex.js';
+import { isValidRegex } from '../validator/regex.js';
 
 /** Closing delimiter of a sigil whose opener is a bracket; any other opener closes itself */
 const SIGIL_CLOSERS: Record<string, string> = { '{': '}', '[': ']', '(': ')', '<': '>' };
+
+/** A `~r"..."`, `~r/.../` or `~r{...}` regex sigil: body in group 1, 2 or 3, modifiers in group 4 */
+const REGEX_SIGIL = /~r(?:"((?:[^"\\]|\\.)*)"|\/((?:[^/\\]|\\.)*)\/|\{([^}]*)\})([a-zA-Z]*)/g;
 
 /**
  * Offset ranges of every `files: %{...}` map and `requires: [...]` list. Only they hold files
@@ -80,8 +84,12 @@ function skipDelimited(content: string, from: number, closer: string): number {
 }
 
 /** Parse .credo.exs and extract patterns */
-function parseCredoConfig(_filename: string, content: string): Pattern[] {
+function parseCredoConfig(filename: string, content: string): Pattern[] {
   const patterns: Pattern[] = [];
+  const configDir = path.posix.dirname(filename.replace(/\\/g, '/'));
+  // Credo also reads config/.credo.exs, and resolves files from the project directory either way
+  const projectDir =
+    path.posix.basename(configDir) === 'config' ? path.posix.dirname(configDir) : configDir;
   const lines = content.split('\n');
   const ranges = findFileKeyRanges(content);
   const inFileKey = (offset: number) =>
@@ -94,22 +102,36 @@ function parseCredoConfig(_filename: string, content: string): Pattern[] {
     const offset = lineStart;
     lineStart += line.length + 1;
 
-    // Match Elixir regex patterns ~r"..." or ~r/.../ or ~r{...}
-    const regexMatches = line.matchAll(/~r["/{}]([^"/{}]+)["/{}]/g);
-    for (const match of regexMatches) {
-      const value = match[1];
-      if (!value || !inFileKey(offset + (match.index ?? 0))) continue;
+    for (const match of line.matchAll(REGEX_SIGIL)) {
+      const index = match.index ?? 0;
+      const value = match[1] ?? match[2] ?? match[3];
+      // Modifiers (i, x, ...) change what a flagless JS RegExp would match
+      if (!value || match[4] || !inFileKey(offset + index)) continue;
 
+      // PCRE reads \" as ", which the unicode check below would reject
+      const source = value.replace(/\\(.)/g, (escape: string, char: string) =>
+        char === '"' ? char : escape
+      );
+      // The unicode flag rejects PCRE syntax that a flagless JS RegExp reads differently (\A, (?i))
+      if (!isValidRegex(source, 'u')) continue;
+
+      // Credo tests a files.excluded regex against each file's absolute path (Credo.Sources)
       patterns.push({
         value,
-        type: looksLikeRegex(value) ? PatternType.REGEX : PatternType.GLOB,
+        resolvedValue: source === value ? undefined : source,
+        type: PatternType.REGEX,
         line: lineNum,
-        column: (match.index ?? 0) + 1
+        column: index + 1,
+        absolutePathRegex: true,
+        basePath: projectDir
       });
     }
 
+    // Blanked, not removed, so a quote inside a sigil cannot pair with a string and columns stay
+    const strings = line.replace(REGEX_SIGIL, (sigil) => ' '.repeat(sigil.length));
+
     // Match quoted strings that look like paths
-    const stringMatches = line.matchAll(/"([^"]+)"/g);
+    const stringMatches = strings.matchAll(/"([^"]+)"/g);
     for (const match of stringMatches) {
       const value = match[1];
       if (!value || !inFileKey(offset + (match.index ?? 0))) continue;

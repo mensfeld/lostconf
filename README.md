@@ -214,7 +214,7 @@ lostconf extracts and validates three types of patterns from configuration files
 - **Swift** (swiftlint): Excluded and included file paths
 - **C/C++** (clang-tidy): Header filter regexes
 - **Scala** (scalafmt, scalafix): Exclude filters
-- **Elixir** (credo): Included and excluded file paths, required check files
+- **Elixir** (credo): Included and excluded file paths, required check files. `~r` regexes are checked against absolute paths below the project directory; regexes with modifiers or with PCRE-only syntax that JavaScript reads differently (e.g., `\A`, `(?i)`) are skipped.
 - **.NET** (editorconfig, MSBuild): File globs and item patterns
 - **ShellCheck**: Source path references
 - **yamllint**: Ignore patterns and ignore-from-file references
