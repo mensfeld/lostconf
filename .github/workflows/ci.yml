@@ -4,10 +4,12 @@ on:
   push:
     branches: [master]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [master]
 
 jobs:
   build:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
 
     strategy:
@@ -48,6 +50,7 @@ jobs:
         run: node dist/cli.js --fail-on-stale --exclude "tests/fixtures/**"
 
   publish-check:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
