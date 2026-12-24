@@ -10,28 +10,34 @@ on:
         required: false
         type: string
 
-permissions:
-  contents: read
-  id-token: write # Required for NPM provenance attestation
+permissions: {}
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: deployment
+    permissions:
+      contents: read
+      id-token: write # Required for NPM provenance attestation
 
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '20.x'
           registry-url: 'https://registry.npmjs.org'
-          cache: 'npm'
+          # No dependency cache: a release run must never restore cache entries
+          # a less-trusted run could have written (cache poisoning).
+          package-manager-cache: false
 
       - name: Upgrade npm for trusted publishing
+        # zizmor: ignore[adhoc-packages] npm is pinned to an exact version here
         run: npm install -g npm@11.21.1 # npm 12+ requires Node >=22.22; npm >=11.5.1 needed for trusted publishing
 
       - name: Install dependencies
@@ -58,7 +64,9 @@ jobs:
 
       - name: Bump version
         if: github.event.inputs.version
-        run: npm version ${{ github.event.inputs.version }} --no-git-tag-version
+        env:
+          VERSION: ${{ github.event.inputs.version }}
+        run: npm version "$VERSION" --no-git-tag-version
 
       - name: Publish to NPM with provenance
         run: npm publish --access public --provenance
@@ -70,12 +78,14 @@ jobs:
         run: echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
 
       - name: Create summary
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           echo "## Published to NPM 🎉" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Package:** lostconf@${{ steps.version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Package:** lostconf@$VERSION" >> $GITHUB_STEP_SUMMARY
           echo "**Registry:** https://www.npmjs.com/package/lostconf" >> $GITHUB_STEP_SUMMARY
           echo "**Provenance:** Enabled (OIDC-signed)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "Install with: \`npx lostconf@${{ steps.version.outputs.version }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "Or install globally: \`npm install -g lostconf@${{ steps.version.outputs.version }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "Install with: \`npx lostconf@$VERSION\`" >> $GITHUB_STEP_SUMMARY
+          echo "Or install globally: \`npm install -g lostconf@$VERSION\`" >> $GITHUB_STEP_SUMMARY
