@@ -10,6 +10,12 @@ import { isGlobPattern } from '../validator/glob.js';
 
 type TomlValue = Record<string, unknown>;
 
+/** Whitespace and comments between tokens; `\s` also covers a leading BOM, which smol-toml accepts */
+const TRIVIA = /(?:\s|#.*)+/y;
+
+/** A bare value (number, boolean or date), which ends at a delimiter, a comment or a newline */
+const BARE_VALUE = /[^\]},#\n\r]*/y;
+
 /**
  * Known path/pattern fields in pyproject.toml. pytest `python_classes`/`python_functions`
  * (test names) and coverage `exclude_lines` (source lines) are not paths and are left out.
@@ -53,20 +59,20 @@ function parsePyproject(_filename: string, content: string): Pattern[] {
     return patterns;
   }
 
-  // Track line numbers by parsing the raw content
-  const lineMap = buildLineMap(content);
+  // smol-toml reports no positions, so locate each value by its own key path in the raw text
+  const offsets = findValueOffsets(content);
 
   for (const fieldPath of PATTERN_FIELDS) {
     const value = getNestedValue(toml, fieldPath);
     if (!value) continue;
 
     const values = Array.isArray(value) ? value : [value];
-    for (const v of values) {
+    const fieldOffsets = offsets.get(keyOf(fieldPath.split('.')));
+
+    for (const [index, v] of values.entries()) {
       if (typeof v !== 'string') continue;
 
-      const lineInfo = lineMap.get(v);
-      const line = lineInfo?.line ?? 1;
-      const column = lineInfo?.column;
+      const { line, column } = toPosition(content, fieldOffsets?.[index] ?? 0);
 
       const type = determinePatternType(v);
 
@@ -108,26 +114,231 @@ function getNestedValue(obj: TomlValue, path: string): unknown {
   return current;
 }
 
-/** Build a map of string values to their line numbers */
-function buildLineMap(content: string): Map<string, { line: number; column?: number }> {
-  const map = new Map<string, { line: number; column?: number }>();
-  const lines = content.split('\n');
+/** Map key for a key path; JSON keeps segments containing dots or quotes from colliding */
+function keyOf(path: string[]): string {
+  return JSON.stringify(path);
+}
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const lineNum = i + 1;
+/**
+ * Offset of every located value, keyed by `keyOf` of its path: one offset for a string value
+ * (its opening quote), or the offset of every direct element of an array, by index. Only runs
+ * on content smol-toml accepted, so it may assume valid TOML.
+ */
+function findValueOffsets(content: string): Map<string, number[]> {
+  const offsets = new Map<string, number[]>();
+  let tablePath: string[] = [];
+  let i = skipTrivia(content, 0);
 
-    // Match quoted strings
-    const stringMatches = line.matchAll(/"([^"]+)"|'([^']+)'/g);
-    for (const match of stringMatches) {
-      const value = match[1] || match[2];
-      if (value && !map.has(value)) {
-        map.set(value, { line: lineNum, column: (match.index ?? 0) + 1 });
-      }
+  while (i < content.length) {
+    if (content[i] === '[') {
+      const array = content[i + 1] === '[';
+      const open = i + (array ? 2 : 1);
+      const close = findHeaderEnd(content, open);
+      tablePath = parseKeyPath(content.slice(open, close));
+      i = skipTrivia(content, close + (array ? 2 : 1));
+      continue;
+    }
+
+    const keyEnd = findKeyEnd(content, i);
+    const path = [...tablePath, ...parseKeyPath(content.slice(i, keyEnd))];
+    i = skipTrivia(content, scanValue(content, keyEnd + 1, path, offsets));
+  }
+
+  return offsets;
+}
+
+/** Segments of a dotted or quoted key or header name; smol-toml itself unescapes them */
+function parseKeyPath(text: string): string[] {
+  const segments: string[] = [];
+  let current: unknown = parseToml(`${text} = 0`);
+
+  while (current !== null && typeof current === 'object') {
+    const [key, value] = Object.entries(current as TomlValue)[0];
+    segments.push(key);
+    current = value;
+  }
+
+  return segments;
+}
+
+/** Scan the value starting at `from` (just past its `=` or as an array element) under `path` */
+function scanValue(
+  content: string,
+  from: number,
+  path: string[],
+  offsets: Map<string, number[]>
+): number {
+  const i = skipTrivia(content, from);
+  const char = content[i];
+
+  if (char === '"' || char === "'") {
+    recordOffset(offsets, path, i);
+    return skipString(content, i);
+  }
+  if (char === '[') {
+    return scanArray(content, i + 1, path, offsets);
+  }
+  if (char === '{') {
+    return scanInlineTable(content, i + 1, path, offsets);
+  }
+  return skipBareValue(content, i);
+}
+
+/** Scan an array whose first element starts at `from`, recording every element under `path` */
+function scanArray(
+  content: string,
+  from: number,
+  path: string[],
+  offsets: Map<string, number[]>
+): number {
+  const elements: number[] = [];
+  offsets.set(keyOf(path), elements);
+  let i = from;
+  let index = 0;
+
+  for (;;) {
+    i = skipTrivia(content, i);
+    if (content[i] === ']') return i + 1;
+
+    elements.push(i);
+    i = scanValue(content, i, [...path, String(index)], offsets);
+    index++;
+
+    i = skipTrivia(content, i);
+    if (content[i] === ',') {
+      i++;
+    } else if (content[i] === ']') {
+      return i + 1;
+    }
+  }
+}
+
+/** Scan an inline table whose first entry starts at `from`, recording entries under `path` + key */
+function scanInlineTable(
+  content: string,
+  from: number,
+  path: string[],
+  offsets: Map<string, number[]>
+): number {
+  let i = from;
+
+  for (;;) {
+    i = skipTrivia(content, i);
+    if (content[i] === '}') return i + 1;
+
+    const keyEnd = findKeyEnd(content, i);
+    const entryPath = [...path, ...parseKeyPath(content.slice(i, keyEnd))];
+    i = scanValue(content, keyEnd + 1, entryPath, offsets);
+
+    i = skipTrivia(content, i);
+    if (content[i] === ',') {
+      i++;
+    } else if (content[i] === '}') {
+      return i + 1;
+    }
+  }
+}
+
+/** Record an offset of the value at `path` */
+function recordOffset(offsets: Map<string, number[]>, path: string[], offset: number): void {
+  const key = keyOf(path);
+  const existing = offsets.get(key);
+  if (existing) {
+    existing.push(offset);
+  } else {
+    offsets.set(key, [offset]);
+  }
+}
+
+/** Index of the first character at or after `from` that is neither whitespace nor a comment */
+function skipTrivia(content: string, from: number): number {
+  TRIVIA.lastIndex = from;
+  const match = TRIVIA.exec(content);
+  return match ? from + match[0].length : from;
+}
+
+/** Index just past the string starting at `from`, which must be a quote */
+function skipString(content: string, from: number): number {
+  const quote = content[from];
+  const triple = content[from + 1] === quote && content[from + 2] === quote;
+  const basic = quote === '"';
+  let i = triple ? from + 3 : from + 1;
+
+  while (i < content.length) {
+    if (basic && content[i] === '\\') {
+      i += 2;
+    } else if (content[i] === quote) {
+      if (!triple) return i + 1;
+
+      let run = 1;
+      while (content[i + run] === quote) run++;
+      // a closing run of 3-5 quotes: up to two of them belong to the text
+      if (run >= 3) return i + run;
+      i += run;
+    } else {
+      i++;
     }
   }
 
-  return map;
+  return content.length;
+}
+
+/** Index just past a bare value (number, boolean or date) starting at `from` */
+function skipBareValue(content: string, from: number): number {
+  BARE_VALUE.lastIndex = from;
+  const match = BARE_VALUE.exec(content);
+  return match ? from + match[0].length : from;
+}
+
+/** Index of the `=` that ends the key starting at `from`, stepping over quoted names */
+function findKeyEnd(content: string, from: number): number {
+  let i = from;
+
+  while (i < content.length) {
+    const char = content[i];
+    if (char === '"' || char === "'") {
+      i = skipString(content, i);
+    } else if (char === '=') {
+      return i;
+    } else {
+      i++;
+    }
+  }
+
+  return content.length;
+}
+
+/** Index of the `]` that closes the table header starting at `from`, stepping over quoted names */
+function findHeaderEnd(content: string, from: number): number {
+  let i = from;
+
+  while (i < content.length) {
+    const char = content[i];
+    if (char === '"' || char === "'") {
+      i = skipString(content, i);
+    } else if (char === ']') {
+      return i;
+    } else {
+      i++;
+    }
+  }
+
+  return content.length;
+}
+
+/** 1-based line and column of an offset in the content */
+function toPosition(content: string, offset: number): { line: number; column: number } {
+  let line = 1;
+  let lineStart = 0;
+
+  for (let i = 0; i < offset; i++) {
+    if (content[i] === '\n') {
+      line++;
+      lineStart = i + 1;
+    }
+  }
+
+  return { line, column: offset - lineStart + 1 };
 }
 
 /** pyproject.toml parser */
