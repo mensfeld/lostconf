@@ -40,6 +40,39 @@ describe('scanFileTree', () => {
     });
   });
 
+  describe('symlinks with a default-ignored name', () => {
+    let tree: FileTree;
+
+    beforeAll(async () => {
+      const basePath = await fs.mkdtemp(path.join(os.tmpdir(), 'lostconf-'));
+      await fs.mkdir(path.join(basePath, 'real'));
+      await fs.writeFile(path.join(basePath, 'real', 'a.js'), '');
+      await fs.mkdir(path.join(basePath, 'pkg', 'app'), { recursive: true });
+      await fs.symlink('real', path.join(basePath, 'vendor'));
+      await fs.symlink('../real', path.join(basePath, 'pkg', 'node_modules'));
+      await fs.symlink('../../real', path.join(basePath, 'pkg', 'app', '.venv'));
+      await fs.symlink('../real/a.js', path.join(basePath, 'pkg', 'build'));
+      await fs.symlink('../missing', path.join(basePath, 'pkg', 'dist'));
+      tree = await scanFileTree({ paths: [basePath] });
+    });
+
+    afterAll(async () => {
+      await fs.rm(tree.basePath, { recursive: true, force: true });
+    });
+
+    it('should list a symlink to a directory at any depth as a directory symlink', () => {
+      const links = ['pkg/app/.venv', 'pkg/node_modules', 'vendor'];
+
+      expect([...(tree.directorySymlinks ?? [])].sort()).toEqual(links);
+      expect([...tree.directories]).toEqual(expect.arrayContaining(links));
+    });
+
+    it('should list a symlink to a file as a file, and neither a broken symlink nor files behind a directory symlink', () => {
+      expect([...tree.files].sort()).toEqual(['pkg/build', 'real/a.js']);
+      expect(tree.directories.has('pkg/dist')).toBe(false);
+    });
+  });
+
   describe('.git entries', () => {
     let tree: FileTree;
 
