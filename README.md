@@ -162,7 +162,7 @@ lostconf supports **67+ configuration files** from popular tools across **15+ la
 | **YAML** | yamllint | `.yamllint`, `.yamllint.yml` | Ignore patterns, ignore-from-file paths |
 | **Terraform** | TFLint | `.tflint.hcl` | Module directories, exclude patterns |
 | **Security** | Semgrep | `.semgrep.yml`, `.semgrep.yaml`, `.semgrepignore` | `paths.exclude`, `paths.include` in rules, ignore patterns |
-| | Gitleaks | `.gitleaks.toml` | `allowlist.paths`, rule-specific allowlists |
+| | Gitleaks | `.gitleaks.toml` | Path regexes in `allowlist.paths` and in the `allowlist.paths` of each rule |
 | **Docker** | Hadolint | `.hadolint.yaml`, `.hadolint.yml` | `ignored` patterns, `trustedRegistries` (non-URL paths) |
 | **DevOps** | ansible-lint | `.ansible-lint`, `.ansible-lint.yaml` | Patterns in `exclude_paths` list |
 | **Protocol Buffers** | buf | `buf.yaml`, `buf.work.yaml` | Patterns in `lint.ignore`, `breaking.ignore`, workspace `directories` |
@@ -218,6 +218,7 @@ lostconf extracts and validates three types of patterns from configuration files
 - **.NET** (editorconfig, MSBuild): File globs and item patterns
 - **ShellCheck**: Source path references
 - **yamllint**: Ignore patterns and ignore-from-file references
+- **Gitleaks**: Path regexes in the top-level allowlist and in rule allowlists. Values with Go-only syntax that JavaScript rejects or reads differently (e.g., `(?i)`, `[[:alpha:]]`, `\z`) are skipped.
 - **Terraform** (tflint): Module directories and exclude patterns
 
 **What the Scan Sees**
@@ -225,7 +226,7 @@ lostconf extracts and validates three types of patterns from configuration files
 lostconf checks each pattern against a scan of the files on disk. What the scan leaves out decides whether a reference is reported:
 
 - **Default-ignored directories**: the scan lists `node_modules`, `.git`, `dist`, `build`, `.next`, `coverage`, `__pycache__`, `.venv`, `venv`, `.tox` and `vendor` at any depth (e.g., `pkg/node_modules`), but does not read inside them.
-- **References into default-ignored directories**: a path inside one (`vendor/gems/x.rb`), or a glob whose part before the first glob character is such a directory or inside one (`vendor/**`, `.venv/lib/**/*.py`), counts as present when that directory exists, with no deeper check. When the directory does not exist, the reference is stale.
+- **References into default-ignored directories**: a path inside one (`vendor/gems/x.rb`), or a glob whose part before the first glob character is such a directory or inside one (`vendor/**`, `.venv/lib/**/*.py`), or a regex that starts with the literal path of one (`\.venv/.*`), counts as present when that directory exists, with no deeper check. When the directory does not exist, the reference is stale.
 - **Globs above default-ignored directories**: a glob that starts above such a directory (`**/*.py`) does not match files inside it.
 - **Symlinks**: the scan does not follow directory symlinks. A symlink to a file counts as a file and a symlink to a directory counts as a directory. An exact path below a directory symlink (`link/sub/a.js`) is checked on disk, but a glob (`link/**/*.js`) does not match files behind it. A broken symlink counts as missing.
 - **Config discovery** skips the default-ignored directories too: a config file inside one (e.g., a vendored gem's `.rubocop.yml` under `vendor/bundle`) is not checked. `--exclude` skips more. Discovery does not follow directory symlinks either: a config file reachable only through one is not checked.

@@ -269,9 +269,23 @@ describe('validatePattern', () => {
       expect(isValid('sub/node_modules/x', PatternType.PATH)).toBe(true);
     });
 
+    it('should validate a regex that starts with the literal path of an existing ignored directory', () => {
+      expect(isValid('\\.venv/.*', PatternType.REGEX)).toBe(true);
+      expect(isValid('.venv/lib/missing\\.py', PatternType.REGEX)).toBe(true);
+      expect(isValid('node_modules/', PatternType.REGEX, 'sub')).toBe(true);
+      expect(isValid('sub\\/node\\_modules/x', PatternType.REGEX, 'sub')).toBe(true);
+    });
+
+    it('should report an invalid regex below an existing ignored directory', () => {
+      const pattern: Pattern = { value: '.venv/**', type: PatternType.REGEX, line: 1 };
+
+      expect(validatePattern(pattern, tree)).toEqual({ valid: false, reason: 'invalid_pattern' });
+    });
+
     it('should invalidate references inside a missing ignored directory', () => {
       expect(isValid('node_modules/**/*', PatternType.GLOB)).toBe(false);
       expect(isValid('node_modules/foo', PatternType.PATH)).toBe(false);
+      expect(isValid('node_modules/.*', PatternType.REGEX)).toBe(false);
       expect(isValid('.git/**/*', PatternType.GLOB, 'sub')).toBe(false);
     });
 

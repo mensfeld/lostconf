@@ -5,6 +5,32 @@
 import { describe, it, expect } from 'vitest';
 import { gitleaksParser } from '../../src/parsers/gitleaks.js';
 import { PatternType } from '../../src/core/types.js';
+import { validatePatterns } from '../../src/validator/validator.js';
+import { FileTree } from '../../src/filetree/scanner.js';
+
+const tree: FileTree = {
+  files: new Set([
+    'pkg/providers/microsoft.py',
+    'gitleaks.toml',
+    'tests/e2e/login.py',
+    'src/a.py',
+    'a.py'
+  ]),
+  directories: new Set(['pkg', 'pkg/providers', 'tests', 'tests/e2e', 'src']),
+  basePath: '/project'
+};
+
+const inAllowlist = (value: string): string => `[allowlist]\npaths = ['''${value}''']`;
+
+const inRuleAllowlist = (value: string): string =>
+  `[[rules]]\nid = "rule"\n[rules.allowlist]\npaths = ['''${value}''']`;
+
+const stale = (content: string): string[] => {
+  const patterns = gitleaksParser.parse('.gitleaks.toml', content);
+  return validatePatterns('.gitleaks.toml', patterns, 'gitleaks', tree).map(
+    (f) => `${f.line}:${f.pattern}:${f.reason}`
+  );
+};
 
 describe('Gitleaks Parser', () => {
   it('should parse .gitleaks.toml with allowlist paths', () => {
@@ -20,7 +46,7 @@ paths = [
     expect(patterns).toHaveLength(3);
     expect(patterns[0]).toMatchObject({
       value: 'test/**',
-      type: PatternType.GLOB
+      type: PatternType.REGEX
     });
     expect(patterns[1].value).toBe('vendor');
     expect(patterns[2].value).toBe('node_modules');
@@ -92,21 +118,58 @@ regexes = []`;
     expect(patterns).toHaveLength(0);
   });
 
-  it('should detect pattern types correctly', () => {
-    const content = `[allowlist]
-paths = [
-  "tests/**",
-  "*.min.js",
-  "vendor"
-]`;
+  describe.each([
+    ['top-level allowlist', inAllowlist, 2],
+    ['rule allowlist', inRuleAllowlist, 4]
+  ])('paths in the %s', (_name, config, line) => {
+    it.each(['pkg/providers/microsoft\\.py', 'gitleaks\\.toml', 'tests/e2e/.*'])(
+      'should match %s as a regex',
+      (value) => {
+        const patterns = gitleaksParser.parse('.gitleaks.toml', config(value));
 
-    const patterns = gitleaksParser.parse('.gitleaks.toml', content);
+        expect(patterns).toEqual([{ value, type: PatternType.REGEX, line, column: 12 }]);
+        expect(stale(config(value))).toEqual([]);
+      }
+    );
 
-    expect(patterns.length).toBeGreaterThanOrEqual(3);
-    const hasGlob = patterns.some((p) => p.type === PatternType.GLOB);
-    const hasPath = patterns.some((p) => p.type === PatternType.PATH);
-    expect(hasGlob).toBe(true);
-    expect(hasPath).toBe(true);
+    it.each(['pkg/providers/google\\.py', 'tests/unit/.*', '^providers/', 'src/?.py'])(
+      'should report %s, which matches no file',
+      (value) => {
+        expect(stale(config(value))).toEqual([`${line}:${value}:no_matches`]);
+      }
+    );
+
+    it('should report a glob that is not a valid regex', () => {
+      expect(stale(config('*.py'))).toEqual([`${line}:*.py:invalid_pattern`]);
+    });
+
+    it.each([
+      '(?i)README',
+      '(?i:readme)',
+      '(?s-i)readme',
+      '(?P<name>readme)',
+      '[[:alpha:]].py',
+      '[[:^digit:]]\\.md',
+      '[]x]\\.md',
+      '[^]x]\\.md',
+      '\\Areadme',
+      'readme\\z',
+      '\\Qreadme\\E',
+      '\\areadme',
+      '\\Creadme',
+      '\\pLreadme',
+      '\\PLreadme',
+      '\\x{72}eadme'
+    ])('should skip %s, which JavaScript cannot match as Go does', (value) => {
+      expect(gitleaksParser.parse('.gitleaks.toml', config(value))).toEqual([]);
+    });
+
+    it.each(['(?:old|legacy)/', '(?<name>old)/', '[a-z]+\\.old', '\\x72eadme', '\\d\\.old'])(
+      'should check %s, which JavaScript matches as Go does',
+      (value) => {
+        expect(stale(config(value))).toEqual([`${line}:${value}:no_matches`]);
+      }
+    );
   });
 
   it('should parse multiple rules', () => {

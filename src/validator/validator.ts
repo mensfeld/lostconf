@@ -69,9 +69,14 @@ export function validatePattern(
       return validateGlobPattern(globPattern, tree.directories, globOptions);
     }
 
-    case PatternType.REGEX:
+    case PatternType.REGEX: {
       // A regex is matched against file paths, so the config dir is never part of its text
-      return validateRegexPattern(value, tree.files, configBasePath);
+      const result = validateRegexPattern(value, tree.files, configBasePath);
+      if (result.reason === 'no_matches' && regexInIgnoredDirectory(value, tree, configBasePath)) {
+        return { valid: true };
+      }
+      return result;
+    }
 
     default:
       return { valid: true };
@@ -87,6 +92,19 @@ function globBaseInIgnoredDirectory(
   const normalized = patternValue.replace(/\\/g, '/').replace(/^\.\//, '');
   const { base } = picomatch.scan(normalized, { nonegate: globOptions.literalBang });
   return base !== '' && existsInIgnoredDirectory(tree, base);
+}
+
+/** Check if a regex that starts with a literal path names one in an existing default-ignored directory */
+function regexInIgnoredDirectory(
+  patternValue: string,
+  tree: FileTree,
+  configBasePath = '.'
+): boolean {
+  const literal = patternValue.replace(/\\/g, '');
+  return (
+    existsInIgnoredDirectory(tree, literal) ||
+    existsInIgnoredDirectory(tree, path.posix.join(configBasePath, literal))
+  );
 }
 
 /** Validate a path name that matches at any depth below the config directory */
