@@ -73,8 +73,8 @@ export function validatePattern(
       // Default-ignored directories are listed but never read, so only the
       // directory entry can prove a glob like `**/node_modules/**` present
       return validateGlobPattern(globPattern, tree.directories, {
-        anchored: pattern.anchored,
-        literalBang: pattern.literalBang
+        ...globOptions,
+        strictDirectoryGlobs: false
       });
     }
 
