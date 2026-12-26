@@ -204,7 +204,7 @@ lostconf extracts and validates three types of patterns from configuration files
 - **TypeScript**: Files in `exclude`/`include` arrays
 - **Jest**: Test paths, coverage paths, roots and path ignore patterns (as regexes, with `<rootDir>` and `rootDir` resolved).
 - **Biome**: Ignore/include patterns across files, linter, and formatter sections
-- **Python Tools** (pytest, mypy, ruff, black, isort, flake8, pylint, bandit): Source paths, test paths, exclude patterns
+- **Python Tools** (pytest, mypy, ruff, black, isort, flake8, pylint, bandit): Source paths, test paths, exclude patterns. How names without a `/` are checked: see **What the Scan Sees** below.
 - **RuboCop**: Exclude/Include patterns in AllCops and in each cop. `!ruby/regexp` entries are checked as regexps against config-relative paths; entries with flags or with Ruby-only syntax that JavaScript reads differently (e.g., `\h`, `[[:alpha:]]`) are skipped.
 - **Go** (golangci-lint): Skip directories and files
 - **Rust** (rustfmt, clippy): Ignored file patterns
@@ -231,6 +231,8 @@ lostconf checks each pattern against a scan of the files on disk. What the scan 
 - **Symlinks**: the scan does not follow directory symlinks. A symlink to a file counts as a file and a symlink to a directory counts as a directory. An exact path below a directory symlink (`link/sub/a.js`) is checked on disk, but a glob (`link/**/*.js`) does not match files behind it. A broken symlink counts as missing.
 - **Config discovery** skips the default-ignored directories too: a config file inside one (e.g., a vendored gem's `.rubocop.yml` under `vendor/bundle`) is not checked. `--exclude` skips more. Discovery does not follow directory symlinks either: a config file reachable only through one is not checked.
 - **Negated patterns** (`!pattern`) in ignore files are not checked. In other config files, the leading `!` is dropped and the rest is checked as a glob.
+- **Python names without a `/`**: a name in pylint `ignore`, flake8 `exclude` and `extend-exclude`, and isort `skip` (`migrations`) matches a file or directory at any depth below the config's directory. A name in flake8 `per-file-ignores` (`settings.py`), or a glob without a `/` in any of these flake8 keys (`*_pb2.py`), matches files at any depth.
+- **Coverage `run.source`**: a value is a path, or the name of a Python package or module at any depth below the config's directory (`pkg.sub` matches `src/pkg/sub/` and `src/pkg/sub.py`). An installed package that is not in the scanned tree is reported.
 
 **Ignore-File Rules**
 

@@ -53,11 +53,11 @@ function parsePylint(_filename: string, content: string): Pattern[] {
 
       // Check if this is a path-related field
       if (isPathField(key) && value) {
-        extractPatterns(value, lineNum, patterns);
+        extractPatterns(key, value, lineNum, patterns);
       }
     } else if (currentKey && isPathField(currentKey)) {
       // Continuation line
-      extractPatterns(trimmed, lineNum, patterns);
+      extractPatterns(currentKey, trimmed, lineNum, patterns);
     }
   }
 
@@ -70,7 +70,7 @@ function isPathField(key: string): boolean {
 }
 
 /** Extract patterns from a value string */
-function extractPatterns(value: string, line: number, patterns: Pattern[]): void {
+function extractPatterns(key: string, value: string, line: number, patterns: Pattern[]): void {
   // Split by comma
   const parts = value
     .split(',')
@@ -90,11 +90,15 @@ function extractPatterns(value: string, line: number, patterns: Pattern[]): void
       type = PatternType.PATH;
     }
 
+    // pylint compares ignore to the base name of every path, without globs
+    const anyDepth = key === 'ignore' && type === PatternType.PATH && !part.includes('/');
+
     patterns.push({
       value: part,
       type,
       line,
-      column: 1
+      column: 1,
+      ...(anyDepth && { anyDepth, matchDirectories: true })
     });
   }
 }

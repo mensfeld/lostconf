@@ -47,11 +47,11 @@ function parseFlake8(filename: string, content: string): Pattern[] {
 
       // Check if this is a path-related field
       if (isPathField(key) && value) {
-        extractPatterns(value, lineNum, patterns);
+        extractPatterns(key, value, lineNum, patterns);
       }
     } else if (currentKey && isPathField(currentKey)) {
       // Continuation line
-      extractPatterns(trimmed, lineNum, patterns);
+      extractPatterns(currentKey, trimmed, lineNum, patterns);
     }
   }
 
@@ -64,7 +64,7 @@ function isPathField(key: string): boolean {
 }
 
 /** Extract patterns from a value string */
-function extractPatterns(value: string, line: number, patterns: Pattern[]): void {
+function extractPatterns(key: string, value: string, line: number, patterns: Pattern[]): void {
   // Split by comma or newline
   const parts = value
     .split(/[,\n]/)
@@ -82,11 +82,20 @@ function extractPatterns(value: string, line: number, patterns: Pattern[]): void
 
     const type = isGlobPattern(patternValue) ? PatternType.GLOB : PatternType.PATH;
 
+    // flake8 matches a value without a / against base names: of files and directories in exclude and
+    // extend-exclude, of files only in per-file-ignores. The glob check drops a leading ! only at
+    // the start of a pattern, so an any-depth prefix would make it literal
+    const isExclude = key === 'exclude' || key === 'extend-exclude';
+    const anyDepth = (isExclude || key === 'per-file-ignores') && !/^!|\//.test(patternValue);
+    const matchDirectories = anyDepth && isExclude && type === PatternType.PATH;
+
     patterns.push({
       value: patternValue,
       type,
       line,
-      column: 1
+      column: 1,
+      ...(anyDepth && { anyDepth }),
+      ...(matchDirectories && { matchDirectories })
     });
   }
 }
