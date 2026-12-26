@@ -132,12 +132,16 @@ regexes = []`;
       }
     );
 
-    it.each(['pkg/providers/google\\.py', 'tests/unit/.*', '^providers/', 'src/?.py'])(
-      'should report %s, which matches no file',
-      (value) => {
-        expect(stale(config(value))).toEqual([`${line}:${value}:no_matches`]);
-      }
-    );
+    it.each([
+      'pkg/providers/google\\.py',
+      'tests/unit/.*',
+      '^providers/',
+      'src/?.py',
+      '\\Creadme',
+      'readme\\Z'
+    ])('should report %s, which matches no file', (value) => {
+      expect(stale(config(value))).toEqual([`${line}:${value}:no_matches`]);
+    });
 
     it('should report a glob that is not a valid regex', () => {
       expect(stale(config('*.py'))).toEqual([`${line}:*.py:invalid_pattern`]);
@@ -156,7 +160,6 @@ regexes = []`;
       'readme\\z',
       '\\Qreadme\\E',
       '\\areadme',
-      '\\Creadme',
       '\\pLreadme',
       '\\PLreadme',
       '\\x{72}eadme'

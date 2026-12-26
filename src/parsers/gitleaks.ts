@@ -12,9 +12,9 @@ type TomlValue = Record<string, unknown>;
 
 /**
  * Go regexp syntax that a JS RegExp rejects or reads differently: `(?i)`, `(?P<name>x)`,
- * `[[:alpha:]]`, a `]` first in a class, `\A`, `\z`, `\Q...\E`, `\a`, `\C`, `\pL`, `\x{1F600}`
+ * `[[:alpha:]]`, a `]` first in a class, `\A`, `\z`, `\Q...\E`, `\a`, `\pL`, `\x{1F600}`
  */
-const GO_ONLY_SYNTAX = /\(\?(?:P<|[imsU-]+[:)])|\[:\^?[a-z]+:\]|\[\^?\]|\\(?:[AzQaCpP]|x\{)/;
+const GO_ONLY_SYNTAX = /\(\?(?:P<|[imsU-]+[:)])|\[:\^?[a-z]+:\]|\[\^?\]|\\(?:[AzQapP]|x\{)/;
 
 /** Parse .gitleaks.toml file */
 function parseGitleaks(_filename: string, content: string): Pattern[] {
