@@ -269,9 +269,38 @@ describe('validatePattern', () => {
       expect(isValid('sub/node_modules/x', PatternType.PATH)).toBe(true);
     });
 
+    it('should validate a regex that starts with the literal path of an existing ignored directory', () => {
+      expect(isValid('\\.venv/.*', PatternType.REGEX)).toBe(true);
+      expect(isValid('.venv/lib/missing\\.py', PatternType.REGEX)).toBe(true);
+      expect(isValid('node_modules/', PatternType.REGEX, 'sub')).toBe(true);
+      expect(isValid('sub\\/node\\_modules/x', PatternType.REGEX, 'sub')).toBe(true);
+    });
+
+    it('should not read a regex escape before an ignored name as a literal path', () => {
+      expect(isValid('\\node_modules/.*', PatternType.REGEX, 'sub')).toBe(false);
+    });
+
+    it('should report an invalid regex below an existing ignored directory', () => {
+      const pattern: Pattern = { value: '.venv/**', type: PatternType.REGEX, line: 1 };
+
+      expect(validatePattern(pattern, tree)).toEqual({ valid: false, reason: 'invalid_pattern' });
+    });
+
+    it('should report a value that cannot be a file name before an ignored directory', () => {
+      const longName = 'a'.repeat(256);
+      const value = `^(${longName}|third_party/vendor/x\\.py)$`;
+      const pattern: Pattern = { value, type: PatternType.REGEX, line: 1 };
+
+      expect(validatePattern(pattern, tree)).toEqual({ valid: false, reason: 'no_matches' });
+      expect(isValid(`${longName}/vendor/x`, PatternType.PATH)).toBe(false);
+      expect(isValid(`${longName}/vendor/**`, PatternType.GLOB)).toBe(false);
+      expect(isValid('a\0/vendor/x', PatternType.REGEX)).toBe(false);
+    });
+
     it('should invalidate references inside a missing ignored directory', () => {
       expect(isValid('node_modules/**/*', PatternType.GLOB)).toBe(false);
       expect(isValid('node_modules/foo', PatternType.PATH)).toBe(false);
+      expect(isValid('node_modules/.*', PatternType.REGEX)).toBe(false);
       expect(isValid('.git/**/*', PatternType.GLOB, 'sub')).toBe(false);
     });
 

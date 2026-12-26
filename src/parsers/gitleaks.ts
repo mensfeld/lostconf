@@ -7,10 +7,14 @@ import { parse as parseToml } from 'smol-toml';
 import type { Pattern } from '../core/types.js';
 import { PatternType } from '../core/types.js';
 import type { Parser } from '../plugin/types.js';
-import { isGlobPattern } from '../validator/glob.js';
-import { looksLikeRegex } from '../validator/regex.js';
 
 type TomlValue = Record<string, unknown>;
+
+/**
+ * Go regexp syntax that a JS RegExp rejects or reads differently: `(?i)`, `(?P<name>x)`,
+ * `[[:alpha:]]`, a `]` first in a class, `\A`, `\z`, `\Q...\E`, `\a`, `\pL`, `\x{1F600}`
+ */
+const GO_ONLY_SYNTAX = /\(\?(?:P<|[imsU-]+[:)])|\[:\^?[a-z]+:\]|\[\^?\]|\\(?:[AzQapP]|x\{)/;
 
 /** Parse .gitleaks.toml file */
 function parseGitleaks(_filename: string, content: string): Pattern[] {
@@ -28,33 +32,7 @@ function parseGitleaks(_filename: string, content: string): Pattern[] {
   // Extract allowlist paths
   const allowlist = toml.allowlist as TomlValue | undefined;
   if (allowlist) {
-    const paths = allowlist.paths as string[] | undefined;
-    if (paths && Array.isArray(paths)) {
-      for (const path of paths) {
-        if (typeof path !== 'string') continue;
-
-        const lineInfo = lineMap.get(path);
-        const line = lineInfo?.line ?? 1;
-        const column = lineInfo?.column;
-
-        // Determine type
-        let type: PatternType;
-        if (looksLikeRegex(path)) {
-          type = PatternType.REGEX;
-        } else if (isGlobPattern(path)) {
-          type = PatternType.GLOB;
-        } else {
-          type = PatternType.PATH;
-        }
-
-        patterns.push({
-          value: path,
-          type,
-          line,
-          column
-        });
-      }
-    }
+    extractPaths(allowlist.paths, patterns, lineMap);
 
     // `regexes` is skipped: gitleaks matches it against the secret, not a path
   }
@@ -66,36 +44,36 @@ function parseGitleaks(_filename: string, content: string): Pattern[] {
       const allowlistRule = rule.allowlist as TomlValue | undefined;
       if (!allowlistRule) continue;
 
-      const paths = allowlistRule.paths as string[] | undefined;
-      if (paths && Array.isArray(paths)) {
-        for (const path of paths) {
-          if (typeof path !== 'string') continue;
-
-          const lineInfo = lineMap.get(path);
-          const line = lineInfo?.line ?? 1;
-          const column = lineInfo?.column;
-
-          let type: PatternType;
-          if (looksLikeRegex(path)) {
-            type = PatternType.REGEX;
-          } else if (isGlobPattern(path)) {
-            type = PatternType.GLOB;
-          } else {
-            type = PatternType.PATH;
-          }
-
-          patterns.push({
-            value: path,
-            type,
-            line,
-            column
-          });
-        }
-      }
+      extractPaths(allowlistRule.paths, patterns, lineMap);
     }
   }
 
   return patterns;
+}
+
+/** Extract the path regexes of an allowlist */
+function extractPaths(
+  paths: unknown,
+  patterns: Pattern[],
+  lineMap: Map<string, { line: number; column?: number }>
+): void {
+  if (!Array.isArray(paths)) {
+    return;
+  }
+
+  for (const path of paths) {
+    // A regex that JS cannot test the way Go does would be reported as stale by mistake
+    if (typeof path !== 'string' || GO_ONLY_SYNTAX.test(path)) continue;
+
+    const lineInfo = lineMap.get(path);
+    patterns.push({
+      value: path,
+      // gitleaks compiles every value as a regex, also one that looks like a path or a glob
+      type: PatternType.REGEX,
+      line: lineInfo?.line ?? 1,
+      column: lineInfo?.column
+    });
+  }
 }
 
 /** Build a map of string values to their line numbers */
