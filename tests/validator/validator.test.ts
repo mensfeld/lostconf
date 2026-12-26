@@ -286,6 +286,17 @@ describe('validatePattern', () => {
       expect(validatePattern(pattern, tree)).toEqual({ valid: false, reason: 'invalid_pattern' });
     });
 
+    it('should report a value that cannot be a file name before an ignored directory', () => {
+      const longName = 'a'.repeat(256);
+      const value = `^(${longName}|third_party/vendor/x\\.py)$`;
+      const pattern: Pattern = { value, type: PatternType.REGEX, line: 1 };
+
+      expect(validatePattern(pattern, tree)).toEqual({ valid: false, reason: 'no_matches' });
+      expect(isValid(`${longName}/vendor/x`, PatternType.PATH)).toBe(false);
+      expect(isValid(`${longName}/vendor/**`, PatternType.GLOB)).toBe(false);
+      expect(isValid('a\0/vendor/x', PatternType.REGEX)).toBe(false);
+    });
+
     it('should invalidate references inside a missing ignored directory', () => {
       expect(isValid('node_modules/**/*', PatternType.GLOB)).toBe(false);
       expect(isValid('node_modules/foo', PatternType.PATH)).toBe(false);

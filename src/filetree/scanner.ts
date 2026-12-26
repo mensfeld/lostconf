@@ -189,7 +189,12 @@ export function existsInIgnoredDirectory(tree: FileTree, targetPath: string): bo
   for (let i = 0; i < parts.length; i++) {
     if (DEFAULT_IGNORE_DIRECTORIES.has(parts[i])) {
       const dir = path.join(tree.basePath, ...parts.slice(0, i + 1));
-      return fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true;
+      try {
+        return fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true;
+      } catch {
+        // The path can be any config text, e.g. a regex too long for a file name (ENAMETOOLONG)
+        return false;
+      }
     }
   }
   return false;
