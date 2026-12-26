@@ -82,8 +82,9 @@ function extractPatterns(key: string, value: string, line: number, patterns: Pat
 
     const type = isGlobPattern(patternValue) ? PatternType.GLOB : PatternType.PATH;
 
-    // flake8 matches a value without a / against the base name of every path
-    const anyDepth = key !== 'filename' && !patternValue.includes('/');
+    // flake8 matches a value without a / against the base name of every path. The glob check drops
+    // a leading ! only at the start of a pattern, so an any-depth prefix would make it literal
+    const anyDepth = key !== 'filename' && !/^!|\//.test(patternValue);
 
     patterns.push({
       value: patternValue,

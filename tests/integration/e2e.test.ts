@@ -824,6 +824,14 @@ per-file-ignores = settings.py:F401
       ).toEqual(['migrations/', '*.py', 'a.py']);
     });
 
+    it('should drop a leading ! of a flake8 name', async () => {
+      await touch('kept.py');
+
+      expect(await staleValues('.flake8', '[flake8]\nexclude = !kept.py,!gone.py\n')).toEqual([
+        '!gone.py'
+      ]);
+    });
+
     it('should match isort skip names at any depth', async () => {
       await touch('tools/vendored/setup.py');
       await touch('app/migrations/0001_initial.py');
