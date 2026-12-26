@@ -43,10 +43,10 @@ function parseRubocop(_filename: string, content: string): Pattern[] {
       continue;
     }
     for (const setting of cop.value.items) {
-      if (!isScalar(setting.key) || !isPathKey(setting.key.value)) {
+      if (!isScalar(setting.key) || !isPathField(setting.key.value)) {
         continue;
       }
-      const list = pathList(setting.value, doc);
+      const list = findPathList(setting.value, doc);
       if (list) {
         extractPatterns(list, doc, lineStarts, patterns);
       }
@@ -56,13 +56,13 @@ function parseRubocop(_filename: string, content: string): Pattern[] {
   return patterns;
 }
 
-/** Whether a cop setting's key is one of the two whose lists hold paths */
-function isPathKey(key: unknown): boolean {
+/** Check if a key is a path-related field */
+function isPathField(key: unknown): boolean {
   return key === 'Exclude' || key === 'Include';
 }
 
 /** The Exclude/Include list a setting holds; an alias stands for the list it points at */
-function pathList(value: ParsedNode | null, doc: Document.Parsed): YAMLSeq.Parsed | undefined {
+function findPathList(value: ParsedNode | null, doc: Document.Parsed): YAMLSeq.Parsed | undefined {
   if (isSeq(value)) {
     return value;
   }
@@ -79,7 +79,7 @@ function extractPatterns(
   patterns: Pattern[]
 ): void {
   for (const entry of list.items) {
-    const item = entryScalar(entry, doc);
+    const item = scalarOf(entry, doc);
     if (!item) {
       continue;
     }
@@ -89,7 +89,7 @@ function extractPatterns(
       if (source === null) {
         continue;
       }
-      const { line, column } = scalarPosition(item, lineStarts);
+      const { line, column } = positionOf(item, lineStarts);
       patterns.push({
         value: item.value.raw,
         resolvedValue: source,
@@ -106,13 +106,13 @@ function extractPatterns(
 
     // RuboCop matches a plain string as a glob (File.fnmatch?), never as a regexp
     const type = isGlobPattern(item.value) ? PatternType.GLOB : PatternType.PATH;
-    const { line, column } = scalarPosition(item, lineStarts);
+    const { line, column } = positionOf(item, lineStarts);
     patterns.push({ value: item.value, type, line, column });
   }
 }
 
 /** The scalar an entry holds; an alias stands for the scalar it points at */
-function entryScalar(entry: ParsedNode, doc: Document.Parsed): Scalar.Parsed | undefined {
+function scalarOf(entry: ParsedNode, doc: Document.Parsed): Scalar.Parsed | undefined {
   if (isScalar(entry)) {
     return entry;
   }
@@ -121,10 +121,7 @@ function entryScalar(entry: ParsedNode, doc: Document.Parsed): Scalar.Parsed | u
 }
 
 /** Line and column of a scalar's value text; a quoted scalar's range starts at its opening quote */
-function scalarPosition(
-  item: Scalar.Parsed,
-  lineStarts: number[]
-): { line: number; column: number } {
+function positionOf(item: Scalar.Parsed, lineStarts: number[]): { line: number; column: number } {
   const { line, column } = toPosition(lineStarts, item.range[0]);
   if (item.type === Scalar.QUOTE_SINGLE || item.type === Scalar.QUOTE_DOUBLE) {
     return { line, column: column + 1 };
