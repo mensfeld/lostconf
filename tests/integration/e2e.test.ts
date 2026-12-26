@@ -798,6 +798,7 @@ src/**/*.tmp`
     it('should match flake8 names and globs at any depth below a nested config', async () => {
       await touch('sub/app/migrations/0001_initial.py');
       await touch('sub/gen/api_pb2.py');
+      await touch('sub/app/new!1.py');
       await touch('sub/app/settings.py');
       await touch('other/outside.py');
 
@@ -808,7 +809,7 @@ src/**/*.tmp`
 exclude =
   migrations,
   *_pb2.py,
-  [!x]ettings.py,
+  new!*.py,
   outside.py
 extend-exclude = gen
 per-file-ignores = settings.py:F401
