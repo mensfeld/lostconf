@@ -243,15 +243,9 @@ function scanInlineTable(
   }
 }
 
-/** Record an offset of the value at `path` */
+/** Record the offset of the string value at `path` */
 function recordOffset(offsets: Map<string, number[]>, path: string[], offset: number): void {
-  const key = keyOf(path);
-  const existing = offsets.get(key);
-  if (existing) {
-    existing.push(offset);
-  } else {
-    offsets.set(key, [offset]);
-  }
+  offsets.set(keyOf(path), [offset]);
 }
 
 /** Index of the first character at or after `from` that is neither whitespace nor a comment */
