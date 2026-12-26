@@ -40,7 +40,7 @@ export interface Pattern {
   anyDepth?: boolean;
   /** Whether a path may also be a dotted Python module name, found at any depth (e.g., coverage run.source) */
   moduleName?: boolean;
-  /** Whether the pattern also matches directories, not only files (e.g., glob in an ignore file) */
+  /** Whether the pattern also matches directories, not only files (e.g., pattern in an ignore file) */
   matchDirectories?: boolean;
   /** Whether a leading ! is a literal character, not a negation (e.g., \!pattern in an ignore file) */
   literalBang?: boolean;

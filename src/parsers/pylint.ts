@@ -98,7 +98,7 @@ function extractPatterns(key: string, value: string, line: number, patterns: Pat
       type,
       line,
       column: 1,
-      ...(anyDepth && { anyDepth })
+      ...(anyDepth && { anyDepth, matchDirectories: true })
     });
   }
 }

@@ -90,7 +90,7 @@ function parsePyproject(_filename: string, content: string): Pattern[] {
         type,
         line,
         column,
-        ...(anyDepth && { anyDepth }),
+        ...(anyDepth && { anyDepth, matchDirectories: true }),
         ...(moduleName && { moduleName })
       });
     }

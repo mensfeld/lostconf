@@ -82,16 +82,20 @@ function extractPatterns(key: string, value: string, line: number, patterns: Pat
 
     const type = isGlobPattern(patternValue) ? PatternType.GLOB : PatternType.PATH;
 
-    // flake8 matches a value without a / against the base name of every path. The glob check drops
-    // a leading ! only at the start of a pattern, so an any-depth prefix would make it literal
-    const anyDepth = key !== 'filename' && !/^!|\//.test(patternValue);
+    // flake8 matches a value without a / against base names: of files and directories in exclude and
+    // extend-exclude, of files only in per-file-ignores. The glob check drops a leading ! only at
+    // the start of a pattern, so an any-depth prefix would make it literal
+    const isExclude = key === 'exclude' || key === 'extend-exclude';
+    const anyDepth = (isExclude || key === 'per-file-ignores') && !/^!|\//.test(patternValue);
+    const matchDirectories = anyDepth && isExclude && type === PatternType.PATH;
 
     patterns.push({
       value: patternValue,
       type,
       line,
       column: 1,
-      ...(anyDepth && { anyDepth })
+      ...(anyDepth && { anyDepth }),
+      ...(matchDirectories && { matchDirectories })
     });
   }
 }

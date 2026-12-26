@@ -826,6 +826,19 @@ per-file-ignores = settings.py:F401
       ).toEqual(['migrations/', '*.py', 'a.py']);
     });
 
+    it('should match nested directories with flake8 exclude names but not with globs or per-file-ignores', async () => {
+      await touch('app/tests/a.py');
+      await touch('app/conf/a.py');
+      await touch('app/api_gen/a.py');
+
+      expect(
+        await staleValues(
+          '.flake8',
+          '[flake8]\nexclude = conf,*_gen\nextend-exclude = tests\nper-file-ignores =\n  tests:F401\n  a.py:F401\n'
+        )
+      ).toEqual(['*_gen', 'tests']);
+    });
+
     it('should drop a leading ! of a flake8 name', async () => {
       await touch('kept.py');
 
@@ -863,6 +876,7 @@ per-file-ignores = settings.py:F401
       await touch('sub/src/żółw/__init__.py');
       await touch('sub/my-dir/a.py');
       await touch('sub/bin/script');
+      await touch('sub/src/folder.py/data.txt');
       await touch('other/outside/__init__.py');
       await touch('other/lone.py');
 
@@ -877,6 +891,7 @@ per-file-ignores = settings.py:F401
         'żółw',
         'mypkg.gone',
         'script',
+        'folder',
         'outside',
         'lone'
       ];
@@ -885,7 +900,7 @@ per-file-ignores = settings.py:F401
           'sub/pyproject.toml',
           `[tool.coverage.run]\nsource = ${JSON.stringify(source)}\n`
         )
-      ).toEqual(['mypkg.gone', 'script', 'outside', 'lone']);
+      ).toEqual(['mypkg.gone', 'script', 'folder', 'outside', 'lone']);
     });
 
     it('should not match a coverage source that is no module name at any depth', async () => {

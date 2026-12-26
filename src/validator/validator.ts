@@ -40,7 +40,7 @@ export function validatePattern(
   }
 
   if (pattern.anyDepth && pattern.type === PatternType.PATH) {
-    return validateAnyDepthPathPattern(value, tree, configBasePath);
+    return validateAnyDepthPathPattern(value, tree, configBasePath, pattern.matchDirectories);
   }
 
   // Resolve pattern relative to config file location
@@ -101,7 +101,8 @@ function globBaseInIgnoredDirectory(
 function validateAnyDepthPathPattern(
   patternValue: string,
   tree: FileTree,
-  configBasePath = '.'
+  configBasePath = '.',
+  matchDirectories = false
 ): { valid: boolean; reason?: StaleReason } {
   if (pathExists(tree, path.join(configBasePath, patternValue))) {
     return { valid: true };
@@ -112,9 +113,11 @@ function validateAnyDepthPathPattern(
   const prefix = configBasePath === '.' ? '' : configBasePath + '/';
   const matches = (entry: string) => entry.startsWith(prefix) && entry.endsWith(suffix);
 
-  for (const dir of tree.directories) {
-    if (matches(dir)) {
-      return { valid: true };
+  if (matchDirectories) {
+    for (const dir of tree.directories) {
+      if (matches(dir)) {
+        return { valid: true };
+      }
     }
   }
   if (!directoryOnly) {
@@ -139,7 +142,7 @@ function validateModuleNamePattern(
   }
 
   const modulePath = parts.join('/');
-  const result = validateAnyDepthPathPattern(modulePath + '/', tree, configBasePath);
+  const result = validateAnyDepthPathPattern(modulePath + '/', tree, configBasePath, true);
   if (result.valid) {
     return result;
   }
