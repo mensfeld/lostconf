@@ -103,6 +103,20 @@ paths = ["tests/**"]`;
     expect(values).toContain('tests/**');
   });
 
+  it('should skip paths that are not strings', () => {
+    const content = `[allowlist]
+paths = [1, true, "a.py"]
+
+[[rules]]
+id = "rule"
+[rules.allowlist]
+paths = [["nested"], "b.py"]`;
+
+    const patterns = gitleaksParser.parse('.gitleaks.toml', content);
+
+    expect(patterns.map((p) => p.value)).toEqual(['a.py', 'b.py']);
+  });
+
   it('should handle empty allowlist', () => {
     const content = `[allowlist]
 paths = []
@@ -137,6 +151,7 @@ regexes = []`;
       'tests/unit/.*',
       '^providers/',
       'src/?.py',
+      './src',
       '\\Creadme',
       'readme\\Z'
     ])('should report %s, which matches no file', (value) => {

@@ -100,7 +100,8 @@ function regexInIgnoredDirectory(
   tree: FileTree,
   configBasePath = '.'
 ): boolean {
-  const literal = patternValue.replace(/\\/g, '');
+  // Only an escaped punctuation character is literal: \d or \b is not
+  const literal = patternValue.replace(/\\(?=\W|_)/g, '');
   return (
     existsInIgnoredDirectory(tree, literal) ||
     existsInIgnoredDirectory(tree, path.posix.join(configBasePath, literal))

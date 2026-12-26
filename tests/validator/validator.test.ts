@@ -276,6 +276,10 @@ describe('validatePattern', () => {
       expect(isValid('sub\\/node\\_modules/x', PatternType.REGEX, 'sub')).toBe(true);
     });
 
+    it('should not read a regex escape before an ignored name as a literal path', () => {
+      expect(isValid('\\node_modules/.*', PatternType.REGEX, 'sub')).toBe(false);
+    });
+
     it('should report an invalid regex below an existing ignored directory', () => {
       const pattern: Pattern = { value: '.venv/**', type: PatternType.REGEX, line: 1 };
 
