@@ -301,8 +301,125 @@ AllCops:
     expect(patterns.map((p) => p.value)).toEqual(['db/schema.rb']);
   });
 
+  it('should report a cop whose value is an alias to a map anchored under a skipped key', () => {
+    const content = `x-shared:
+  strict: &strict
+    Exclude:
+      - lib/gone.rb
+Style/B: *strict
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([['lib/gone.rb', 4, 9]]);
+  });
+
+  it('should report a cop aliased to a map anchored on another cop value', () => {
+    const content = `Style/A: &a
+  Exclude:
+    - lib/gone.rb
+Style/B: *a
+AllCops: *a
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([
+      ['lib/gone.rb', 3, 7],
+      ['lib/gone.rb', 3, 7],
+      ['lib/gone.rb', 3, 7]
+    ]);
+  });
+
+  it('should report a path field reached through an aliased key', () => {
+    const content = `Common:
+  &k Exclude:
+    - keep.rb
+Style/A:
+  *k :
+    - lib/gone.rb
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([
+      ['keep.rb', 3, 7],
+      ['lib/gone.rb', 6, 7]
+    ]);
+  });
+
+  it('should resolve an alias to the anchor of its name defined last before it', () => {
+    const content = `Style/A:
+  Exclude: &x
+    - keep.rb
+Style/B:
+  Exclude: *x
+Style/C:
+  Exclude: &x
+    - lib/gone.rb
+Style/D:
+  Exclude: *x
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([
+      ['keep.rb', 3, 7],
+      ['keep.rb', 3, 7],
+      ['lib/gone.rb', 8, 7],
+      ['lib/gone.rb', 8, 7]
+    ]);
+  });
+
+  it('should resolve an aliased scalar to the anchor defined last before it', () => {
+    const content = `Style/A:
+  Exclude:
+    - &s keep.rb
+Style/B:
+  Exclude:
+    - *s
+Style/C:
+  Exclude:
+    - &s lib/gone.rb
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([
+      ['keep.rb', 3, 10],
+      ['keep.rb', 3, 10],
+      ['lib/gone.rb', 9, 10]
+    ]);
+  });
+
+  it('should skip an alias placed before its anchor', () => {
+    const content = `Style/A:
+  Exclude:
+    - *s
+    - keep.rb
+Style/B:
+  Exclude:
+    - &s lib/gone.rb
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([
+      ['keep.rb', 4, 7],
+      ['lib/gone.rb', 7, 10]
+    ]);
+  });
+
+  it('should skip an Exclude aliased to a scalar and keep reporting later cops', () => {
+    const content = `Common:
+  Methods: &x foo
+Style/A:
+  Exclude: *x
+Style/B:
+  Exclude:
+    - lib/gone.rb
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([['lib/gone.rb', 7, 7]]);
+  });
+
   it('should report aliased configs larger than yaml parse() allows', () => {
-    // yaml's parse() refuses more than 100 alias uses; the AST walk has no such limit
+    // yaml's parse() refuses an anchor used 100 or more times; the AST walk has no such limit
     let content = 'Common: &ex\n  - db/schema.rb\n';
     for (let c = 0; c < 150; c++) {
       content += `Style/C${c}:\n  Exclude: *ex\n`;

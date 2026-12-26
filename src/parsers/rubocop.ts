@@ -36,15 +36,17 @@ function parseRubocop(_filename: string, content: string): Pattern[] {
 
   // Node ranges give each occurrence of a value its own position; a text lookup by value cannot
   const lineStarts = findLineStarts(content);
-  const anchors: AnchorIndex = { collected: false, byName: new Map() };
+  const anchors: AnchorIndex = { collected: false, targets: new Map() };
   const patterns: Pattern[] = [];
 
   for (const cop of doc.contents.items) {
-    if (!isMap(cop.value)) {
+    const copValue = resolveNode(cop.value, doc, anchors);
+    if (!isMap(copValue)) {
       continue;
     }
-    for (const setting of cop.value.items) {
-      if (!isScalar(setting.key) || !isPathField(setting.key.value)) {
+    for (const setting of copValue.items) {
+      const key = resolveNode(setting.key, doc, anchors);
+      if (!isScalar(key) || !isPathField(key.value)) {
         continue;
       }
       const list = findPathList(setting.value, doc, anchors);
@@ -62,30 +64,47 @@ function isPathField(key: unknown): boolean {
   return key === 'Exclude' || key === 'Include';
 }
 
-/** Document anchors, collected on first use so alias-free configs never walk for them */
+/** Each alias node's target, recorded in one document pass on first alias use */
 interface AnchorIndex {
   collected: boolean;
-  byName: Map<string, ParsedNode>;
+  targets: Map<ParsedNode, ParsedNode>;
 }
 
-/** The node an anchor name points at; Alias.resolve(doc) without a ctx re-walks the document per call */
-function anchorFor(
-  name: string,
+/**
+ * The node a value stands for; an alias means the anchor of its name defined last before it,
+ * and an alias before its anchor or of an unknown name stands for nothing
+ */
+function resolveNode(
+  value: ParsedNode | null,
   doc: Document.Parsed,
   anchors: AnchorIndex
-): ParsedNode | undefined {
-  if (!anchors.collected) {
-    visit(doc, {
-      Node: (_key, node) => {
-        if (node.anchor) {
+): ParsedNode | null {
+  let node = value;
+  while (node && isAlias(node)) {
+    if (!anchors.collected) {
+      // visit() walks in document order, so the latest anchor seen is the one each alias means;
+      // Alias.resolve(doc) without a ctx would re-walk the document per alias instead
+      const latest = new Map<string, ParsedNode>();
+      visit(doc, {
+        Node: (_key, seen) => {
           // visit() types nodes as unparsed; the nodes of a parsed document carry their range
-          anchors.byName.set(node.anchor, node as ParsedNode);
+          const parsed = seen as ParsedNode;
+          if (isAlias(parsed)) {
+            const target = latest.get(parsed.source);
+            if (target) {
+              anchors.targets.set(parsed, target);
+            }
+          }
+          if (parsed.anchor) {
+            latest.set(parsed.anchor, parsed);
+          }
         }
-      }
-    });
-    anchors.collected = true;
+      });
+      anchors.collected = true;
+    }
+    node = anchors.targets.get(node) ?? null;
   }
-  return anchors.byName.get(name);
+  return node;
 }
 
 /** The Exclude/Include list a setting holds; an alias stands for the list it points at */
@@ -94,10 +113,7 @@ function findPathList(
   doc: Document.Parsed,
   anchors: AnchorIndex
 ): YAMLSeq.Parsed | undefined {
-  if (isSeq(value)) {
-    return value;
-  }
-  const list = isAlias(value) ? anchorFor(value.source, doc, anchors) : undefined;
+  const list = resolveNode(value, doc, anchors);
   return isSeq(list) ? list : undefined;
 }
 
@@ -148,10 +164,7 @@ function scalarOf(
   doc: Document.Parsed,
   anchors: AnchorIndex
 ): Scalar.Parsed | undefined {
-  if (isScalar(entry)) {
-    return entry;
-  }
-  const node = isAlias(entry) ? anchorFor(entry.source, doc, anchors) : undefined;
+  const node = resolveNode(entry, doc, anchors);
   return isScalar(node) ? node : undefined;
 }
 
