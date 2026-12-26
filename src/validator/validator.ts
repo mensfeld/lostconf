@@ -51,7 +51,11 @@ export function validatePattern(
       return validatePathPattern(resolvedPattern, tree);
 
     case PatternType.GLOB: {
-      const globOptions = { anchored: pattern.anchored, literalBang: pattern.literalBang };
+      const globOptions = {
+        anchored: pattern.anchored,
+        literalBang: pattern.literalBang,
+        strictDirectoryGlobs: pattern.strictDirectoryGlobs
+      };
       if (globBaseInIgnoredDirectory(resolvedPattern, tree, globOptions)) {
         return { valid: true };
       }
@@ -66,7 +70,12 @@ export function validatePattern(
           return result;
         }
       }
-      return validateGlobPattern(globPattern, tree.directories, globOptions);
+      // Default-ignored directories are listed but never read, so only the
+      // directory entry can prove a glob like `**/node_modules/**` present
+      return validateGlobPattern(globPattern, tree.directories, {
+        ...globOptions,
+        strictDirectoryGlobs: false
+      });
     }
 
     case PatternType.REGEX:

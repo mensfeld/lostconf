@@ -458,6 +458,100 @@ src/**/*.tmp`
 
       expect((await run()).findings).toHaveLength(1);
     });
+
+    it.each(['.gitignore', '.dockerignore', '.prettierignore'])(
+      'should report a trailing /** glob in %s as stale when the name is a file',
+      async (file) => {
+        await touch('foo');
+        await fs.writeFile(path.join(testDir, file), 'foo/**\n');
+
+        expect((await run()).findings.map((f) => f.pattern)).toEqual(['foo/**']);
+      }
+    );
+
+    it('should match a trailing /** glob against the content of the directory', async () => {
+      await touch('foo/a.txt');
+      await fs.writeFile(path.join(testDir, '.gitignore'), 'foo/**\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
+
+    it('should report anchored and prefixed trailing /** globs as stale when the name is a file', async () => {
+      await touch('foo');
+      await touch('a/foo');
+      await touch('x/foo');
+      await fs.writeFile(path.join(testDir, '.gitignore'), '/foo/**\na/foo/**\n**/foo/**\n');
+
+      expect((await run()).findings.map((f) => f.pattern)).toEqual([
+        'foo/**',
+        'a/foo/**',
+        '**/foo/**'
+      ]);
+    });
+
+    it('should report a trailing /** glob in a nested ignore file as stale when the name is a file', async () => {
+      await touch('sub/foo');
+      await fs.writeFile(path.join(testDir, 'sub', '.gitignore'), 'foo/**\n');
+
+      expect((await run()).findings.map((f) => f.pattern)).toEqual(['foo/**']);
+    });
+
+    it('should not require a negated trailing /** glob to match', async () => {
+      await touch('foo');
+      await fs.writeFile(path.join(testDir, '.gitignore'), '!foo/**\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
+
+    it('should match a single-star glob only against the content of the directory', async () => {
+      await touch('foo');
+      await fs.writeFile(path.join(testDir, '.gitignore'), 'foo/*\n');
+
+      expect((await run()).findings.map((f) => f.pattern)).toEqual(['foo/*']);
+    });
+
+    it('should match a trailing /** glob against a default-ignored directory', async () => {
+      await touch('node_modules/x/i.js');
+      await fs.writeFile(path.join(testDir, '.gitignore'), '**/node_modules/**\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
+
+    it('should match a trailing /** glob against a nested default-ignored directory', async () => {
+      await touch('pkg/a/node_modules/x/i.js');
+      await fs.writeFile(path.join(testDir, '.gitignore'), '**/node_modules/**\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
+
+    it('should match a prefixed trailing /** glob against a default-ignored directory', async () => {
+      await touch('packages/app/dist/bundle.js');
+      await fs.writeFile(path.join(testDir, '.gitignore'), 'packages/*/dist/**\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
+
+    it('should match a trailing /** glob in a nested ignore file against a default-ignored directory', async () => {
+      await touch('sub/a/__pycache__/x.pyc');
+      await fs.writeFile(path.join(testDir, 'sub', '.gitignore'), '**/__pycache__/**\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
+
+    it('should match a trailing /** glob against a symlink to a directory', async () => {
+      await touch('real/a.txt');
+      await fs.symlink('real', path.join(testDir, 'link'));
+      await fs.writeFile(path.join(testDir, '.gitignore'), 'link/**\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
+
+    it('should match a trailing /**/ glob against the content of the directory', async () => {
+      await touch('foo/a.txt');
+      await fs.writeFile(path.join(testDir, '.gitignore'), 'foo/**/\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
   });
 
   describe('symlinks', () => {

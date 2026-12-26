@@ -13,6 +13,8 @@ export interface GlobMatchOptions {
   anchored?: boolean;
   /** Treat a leading ! as a literal character, not a negation */
   literalBang?: boolean;
+  /** A trailing /** matches only paths inside the directory, not the path before it */
+  strictDirectoryGlobs?: boolean;
 }
 
 /** Check if any files match a glob pattern */
@@ -21,7 +23,12 @@ export function globMatches(
   files: Iterable<string>,
   options: GlobMatchOptions = {}
 ): string[] {
-  const { dot = true, anchored = false, literalBang = false } = options;
+  const {
+    dot = true,
+    anchored = false,
+    literalBang = false,
+    strictDirectoryGlobs = false
+  } = options;
 
   // Normalize pattern
   let normalizedPattern = pattern.replace(/\\/g, '/');
@@ -40,7 +47,8 @@ export function globMatches(
     const isMatch = picomatch(normalizedPattern, {
       dot,
       basename: !anchored && !normalizedPattern.includes('/'),
-      nonegate: literalBang
+      nonegate: literalBang,
+      strictSlashes: strictDirectoryGlobs
     });
     const matches: string[] = [];
     for (const file of files) {
