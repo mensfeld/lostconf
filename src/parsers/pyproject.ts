@@ -10,8 +10,11 @@ import { isGlobPattern } from '../validator/glob.js';
 
 type TomlValue = Record<string, unknown>;
 
-/** Whitespace and comments between tokens; `\s` also covers a leading BOM, which smol-toml accepts */
-const TRIVIA = /(?:\s|#.*)+/y;
+/** Whitespace between tokens; also covers a leading BOM, which smol-toml accepts */
+const WHITESPACE = /\s+/y;
+
+/** A comment, from its `#` to the end of the line */
+const COMMENT = /#[^\n]*/y;
 
 /** A bare value (number, boolean or date), which ends at a delimiter, a comment or a newline */
 const BARE_VALUE = /[^\]},#\n\r]*/y;
@@ -252,9 +255,21 @@ function recordOffset(offsets: Map<string, number[]>, path: string[], offset: nu
 
 /** Index of the first character at or after `from` that is neither whitespace nor a comment */
 function skipTrivia(content: string, from: number): number {
-  TRIVIA.lastIndex = from;
-  const match = TRIVIA.exec(content);
-  return match ? from + match[0].length : from;
+  let i = from;
+
+  for (;;) {
+    WHITESPACE.lastIndex = i;
+    const ws = WHITESPACE.exec(content);
+    if (ws) {
+      i += ws[0].length;
+      continue;
+    }
+
+    COMMENT.lastIndex = i;
+    const comment = COMMENT.exec(content);
+    if (!comment) return i;
+    i += comment[0].length;
+  }
 }
 
 /** Index just past the string starting at `from`, which must be a quote */
