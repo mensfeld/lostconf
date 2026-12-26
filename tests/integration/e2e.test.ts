@@ -767,4 +767,132 @@ src/**/*.tmp`
       ]);
     });
   });
+
+  describe('Python names matched at any depth', () => {
+    const staleValues = async (file: string, content: string) => {
+      await touch(file);
+      await fs.writeFile(path.join(testDir, file), content);
+      return (await run()).findings.map((f) => f.pattern);
+    };
+
+    it('should match pylint ignore names at any depth', async () => {
+      await touch('app/migrations/0001_initial.py');
+      await touch('app/tests/conftest.py');
+
+      expect(
+        await staleValues('.pylintrc', '[MAIN]\nignore=migrations,\n  conftest.py,\n  gone_dir\n')
+      ).toEqual(['gone_dir']);
+    });
+
+    it('should keep pylint ignore paths and globs and other pylint keys relative to the config', async () => {
+      await touch('sub/app/migrations/a.tmp');
+
+      expect(
+        await staleValues(
+          'sub/.pylintrc',
+          '[MAIN]\nignore=migrations/,*.tmp\nsource-roots=migrations\n'
+        )
+      ).toEqual(['*.tmp', 'migrations/', 'migrations']);
+    });
+
+    it('should match flake8 names and globs at any depth below a nested config', async () => {
+      await touch('sub/app/migrations/0001_initial.py');
+      await touch('sub/gen/api_pb2.py');
+      await touch('sub/app/settings.py');
+      await touch('other/outside.py');
+
+      expect(
+        await staleValues(
+          'sub/.flake8',
+          `[flake8]
+exclude =
+  migrations,
+  *_pb2.py,
+  outside.py
+extend-exclude = gen
+per-file-ignores = settings.py:F401
+`
+        )
+      ).toEqual(['outside.py']);
+    });
+
+    it('should keep flake8 paths with a / and filename relative to the config', async () => {
+      await touch('sub/app/migrations/a.py');
+
+      expect(
+        await staleValues('sub/.flake8', '[flake8]\nexclude = migrations/\nfilename = a.py,*.py\n')
+      ).toEqual(['migrations/', '*.py', 'a.py']);
+    });
+
+    it('should match isort skip names at any depth', async () => {
+      await touch('tools/vendored/setup.py');
+      await touch('app/migrations/0001_initial.py');
+
+      expect(
+        await staleValues(
+          'pyproject.toml',
+          '[tool.isort]\nskip = ["setup.py", "migrations", "gone_dir"]\n'
+        )
+      ).toEqual(['gone_dir']);
+    });
+
+    it('should keep isort skip paths and globs and other isort keys relative to the config', async () => {
+      await touch('sub/app/migrations/a.tmp');
+
+      expect(
+        await staleValues(
+          'sub/pyproject.toml',
+          '[tool.isort]\nskip = ["migrations/", "*.tmp"]\nsrc_paths = ["migrations"]\n'
+        )
+      ).toEqual(['migrations/', '*.tmp', 'migrations']);
+    });
+
+    it('should match coverage source as a path, a glob, a package or a module', async () => {
+      await touch('sub/src/mypkg/nested/__init__.py');
+      await touch('sub/src/mypkg/single.py');
+      await touch('sub/src/żółw/__init__.py');
+      await touch('sub/my-dir/a.py');
+      await touch('other/outside/__init__.py');
+
+      const source = [
+        'src',
+        'my-dir',
+        'src/mypkg',
+        'src/*/*.py',
+        'mypkg',
+        'mypkg.nested',
+        'mypkg.single',
+        'żółw',
+        'mypkg.gone',
+        'outside'
+      ];
+      expect(
+        await staleValues(
+          'sub/pyproject.toml',
+          `[tool.coverage.run]\nsource = ${JSON.stringify(source)}\n`
+        )
+      ).toEqual(['mypkg.gone', 'outside']);
+    });
+
+    it('should not match a coverage source that is no module name at any depth', async () => {
+      await touch('src/my-pkg/a.py');
+      await touch('src/1pkg/a.py');
+      await touch('src/pkg/sub/a.py');
+
+      expect(
+        await staleValues(
+          'pyproject.toml',
+          '[tool.coverage.run]\nsource = ["my-pkg", "1pkg", "pkg/sub", "pkg.sub."]\n'
+        )
+      ).toEqual(['my-pkg', '1pkg', 'pkg/sub', 'pkg.sub.']);
+    });
+
+    it('should not match other coverage keys as module names', async () => {
+      await touch('src/mypkg/__init__.py');
+
+      expect(
+        await staleValues('pyproject.toml', '[tool.coverage.run]\nomit = ["mypkg"]\n')
+      ).toEqual(['mypkg']);
+    });
+  });
 });

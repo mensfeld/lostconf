@@ -80,11 +80,18 @@ function parsePyproject(_filename: string, content: string): Pattern[] {
 
       const type = determinePatternType(v);
 
+      // isort compares skip to every component of a path, without globs
+      const anyDepth =
+        fieldPath === 'tool.isort.skip' && type === PatternType.PATH && !v.includes('/');
+      const moduleName = fieldPath === 'tool.coverage.run.source';
+
       patterns.push({
         value: v,
         type,
         line,
-        column
+        column,
+        ...(anyDepth && { anyDepth }),
+        ...(moduleName && { moduleName })
       });
     }
   }

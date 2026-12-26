@@ -47,11 +47,11 @@ function parseFlake8(filename: string, content: string): Pattern[] {
 
       // Check if this is a path-related field
       if (isPathField(key) && value) {
-        extractPatterns(value, lineNum, patterns);
+        extractPatterns(key, value, lineNum, patterns);
       }
     } else if (currentKey && isPathField(currentKey)) {
       // Continuation line
-      extractPatterns(trimmed, lineNum, patterns);
+      extractPatterns(currentKey, trimmed, lineNum, patterns);
     }
   }
 
@@ -64,7 +64,7 @@ function isPathField(key: string): boolean {
 }
 
 /** Extract patterns from a value string */
-function extractPatterns(value: string, line: number, patterns: Pattern[]): void {
+function extractPatterns(key: string, value: string, line: number, patterns: Pattern[]): void {
   // Split by comma or newline
   const parts = value
     .split(/[,\n]/)
@@ -82,11 +82,15 @@ function extractPatterns(value: string, line: number, patterns: Pattern[]): void
 
     const type = isGlobPattern(patternValue) ? PatternType.GLOB : PatternType.PATH;
 
+    // flake8 matches a value without a / against the base name of every path
+    const anyDepth = key !== 'filename' && !patternValue.includes('/');
+
     patterns.push({
       value: patternValue,
       type,
       line,
-      column: 1
+      column: 1,
+      ...(anyDepth && { anyDepth })
     });
   }
 }

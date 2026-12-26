@@ -13,6 +13,9 @@ import type { GlobMatchOptions } from './glob.js';
 import { isValidRegex } from './regex.js';
 import { classifySeverity } from '../core/severity.js';
 
+/** A Python identifier, one part of a dotted module name */
+const PYTHON_IDENTIFIER = /^[\p{ID_Start}_]\p{ID_Continue}*$/u;
+
 export interface ValidatorOptions {
   /** Base path for relative patterns in the config file */
   configBasePath?: string;
@@ -47,8 +50,13 @@ export function validatePattern(
   }
 
   switch (pattern.type) {
-    case PatternType.PATH:
-      return validatePathPattern(resolvedPattern, tree);
+    case PatternType.PATH: {
+      const result = validatePathPattern(resolvedPattern, tree);
+      if (result.valid || !pattern.moduleName) {
+        return result;
+      }
+      return validateModuleNamePattern(value, tree, configBasePath);
+    }
 
     case PatternType.GLOB: {
       const globOptions = { anchored: pattern.anchored, literalBang: pattern.literalBang };
@@ -117,6 +125,25 @@ function validateAnyDepthPathPattern(
     }
   }
   return { valid: false, reason: 'file_not_found' };
+}
+
+/** Validate a dotted Python module name: a package directory or a .py file at any depth */
+function validateModuleNamePattern(
+  patternValue: string,
+  tree: FileTree,
+  configBasePath?: string
+): { valid: boolean; reason?: StaleReason } {
+  const parts = patternValue.split('.');
+  if (!parts.every((part) => PYTHON_IDENTIFIER.test(part))) {
+    return { valid: false, reason: 'file_not_found' };
+  }
+
+  const modulePath = parts.join('/');
+  const result = validateAnyDepthPathPattern(modulePath + '/', tree, configBasePath);
+  if (result.valid) {
+    return result;
+  }
+  return validateAnyDepthPathPattern(modulePath + '.py', tree, configBasePath);
 }
 
 /** Validate an exact path pattern */
