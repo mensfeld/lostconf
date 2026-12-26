@@ -129,8 +129,8 @@ export async function scanFileTree(options: ScanOptions): Promise<FileTree> {
     fs: { readdir: skipIgnoredReaddir(basePath) }
   });
 
-  // Default-ignored names count as directories only; other entries with those names stay out,
-  // except .git, which is a file (or a symlink to one) in a git worktree or submodule
+  // Default-ignored names count as directories or symlinks only; regular files with those
+  // names stay out, except .git, which is a file in a git worktree or submodule
   const ignoredDirectories: string[] = [];
   const otherEntries = entries.filter((entry) => {
     if (!DEFAULT_IGNORE_DIRECTORIES.has(entry.name)) {
@@ -139,7 +139,7 @@ export async function scanFileTree(options: ScanOptions): Promise<FileTree> {
     if (entry.dirent.isDirectory()) {
       ignoredDirectories.push(entry.path);
     }
-    return entry.name === '.git';
+    return entry.name === '.git' || entry.dirent.isSymbolicLink();
   });
 
   const { files, directorySymlinks } = await classifyEntries(basePath, otherEntries);

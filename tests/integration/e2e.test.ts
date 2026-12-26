@@ -139,6 +139,23 @@ exclude =
     expect(stalePaths).toContain('*.pyc');
   });
 
+  it('should report a stale pyproject.toml value at its own key', async () => {
+    await fs.writeFile(
+      path.join(testDir, 'pyproject.toml'),
+      `[project]
+name = "ghost"
+
+[tool.coverage.run]
+source = ["ghost"]
+`
+    );
+    await touch('real/a.py');
+
+    const findings = (await run()).findings;
+
+    expect(findings.map((f) => [f.pattern, f.line])).toEqual([['ghost', 5]]);
+  });
+
   it('should not report findings for valid patterns', async () => {
     // Create config with all valid patterns
     await fs.writeFile(path.join(testDir, '.gitignore'), `*.log`);
@@ -600,6 +617,50 @@ src/**/*.tmp`
       );
 
       expect((await run()).findings).toHaveLength(0);
+    });
+
+    it.each(['node_modules', 'vendor', '.venv', 'linked'])(
+      'should treat a nested %s symlink to a directory as present',
+      async (name) => {
+        await touch('real/a.js');
+        await touch('pkg/b.js');
+        await fs.symlink('../real', path.join(testDir, 'pkg', name));
+        await fs.writeFile(path.join(testDir, '.gitignore'), `${name}\n${name}/\n/${name}\n`);
+
+        expect((await run()).findings.map((f) => f.pattern)).toEqual([name]);
+      }
+    );
+
+    it.each(['build', 'linked'])(
+      'should treat a nested %s symlink to a file as a file',
+      async (name) => {
+        await touch('real/a.js');
+        await touch('pkg/b.js');
+        await fs.symlink('../real/a.js', path.join(testDir, 'pkg', name));
+        await fs.writeFile(path.join(testDir, '.gitignore'), `${name}\n${name}/\n`);
+
+        expect((await run()).findings.map((f) => f.pattern)).toEqual([`${name}/`]);
+      }
+    );
+
+    it.each(['dist', 'linked'])(
+      'should report a nested %s symlink whose target is missing',
+      async (name) => {
+        await touch('pkg/b.js');
+        await fs.symlink('../missing', path.join(testDir, 'pkg', name));
+        await fs.writeFile(path.join(testDir, '.gitignore'), `${name}\n${name}/\n`);
+
+        expect((await run()).findings.map((f) => f.pattern)).toEqual([name, `${name}/`]);
+      }
+    );
+
+    it('should not discover configs behind a symlink with an ignored name', async () => {
+      await touch('real/a.rb');
+      await writeRubocop(path.join(testDir, 'real'), ['a.rb']);
+      await fs.mkdir(path.join(testDir, 'pkg'));
+      await fs.symlink('../real', path.join(testDir, 'pkg', 'node_modules'));
+
+      expect(await configPaths()).toEqual(['real/.rubocop.yml']);
     });
 
     it('should treat a .git symlink to a gitdir file as present', async () => {
