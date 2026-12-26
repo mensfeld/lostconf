@@ -32,6 +32,7 @@ dist
       column: 1,
       negated: false,
       matchDirectories: true,
+      strictDirectoryGlobs: true,
       anyDepth: true
     });
   });

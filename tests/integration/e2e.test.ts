@@ -458,6 +458,100 @@ src/**/*.tmp`
 
       expect((await run()).findings).toHaveLength(1);
     });
+
+    it.each(['.gitignore', '.dockerignore', '.prettierignore'])(
+      'should report a trailing /** glob in %s as stale when the name is a file',
+      async (file) => {
+        await touch('foo');
+        await fs.writeFile(path.join(testDir, file), 'foo/**\n');
+
+        expect((await run()).findings.map((f) => f.pattern)).toEqual(['foo/**']);
+      }
+    );
+
+    it('should match a trailing /** glob against the content of the directory', async () => {
+      await touch('foo/a.txt');
+      await fs.writeFile(path.join(testDir, '.gitignore'), 'foo/**\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
+
+    it('should report anchored and prefixed trailing /** globs as stale when the name is a file', async () => {
+      await touch('foo');
+      await touch('a/foo');
+      await touch('x/foo');
+      await fs.writeFile(path.join(testDir, '.gitignore'), '/foo/**\na/foo/**\n**/foo/**\n');
+
+      expect((await run()).findings.map((f) => f.pattern)).toEqual([
+        'foo/**',
+        'a/foo/**',
+        '**/foo/**'
+      ]);
+    });
+
+    it('should report a trailing /** glob in a nested ignore file as stale when the name is a file', async () => {
+      await touch('sub/foo');
+      await fs.writeFile(path.join(testDir, 'sub', '.gitignore'), 'foo/**\n');
+
+      expect((await run()).findings.map((f) => f.pattern)).toEqual(['foo/**']);
+    });
+
+    it('should not require a negated trailing /** glob to match', async () => {
+      await touch('foo');
+      await fs.writeFile(path.join(testDir, '.gitignore'), '!foo/**\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
+
+    it('should match a single-star glob only against the content of the directory', async () => {
+      await touch('foo');
+      await fs.writeFile(path.join(testDir, '.gitignore'), 'foo/*\n');
+
+      expect((await run()).findings.map((f) => f.pattern)).toEqual(['foo/*']);
+    });
+
+    it('should match a trailing /** glob against a default-ignored directory', async () => {
+      await touch('node_modules/x/i.js');
+      await fs.writeFile(path.join(testDir, '.gitignore'), '**/node_modules/**\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
+
+    it('should match a trailing /** glob against a nested default-ignored directory', async () => {
+      await touch('pkg/a/node_modules/x/i.js');
+      await fs.writeFile(path.join(testDir, '.gitignore'), '**/node_modules/**\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
+
+    it('should match a prefixed trailing /** glob against a default-ignored directory', async () => {
+      await touch('packages/app/dist/bundle.js');
+      await fs.writeFile(path.join(testDir, '.gitignore'), 'packages/*/dist/**\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
+
+    it('should match a trailing /** glob in a nested ignore file against a default-ignored directory', async () => {
+      await touch('sub/a/__pycache__/x.pyc');
+      await fs.writeFile(path.join(testDir, 'sub', '.gitignore'), '**/__pycache__/**\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
+
+    it('should match a trailing /** glob against a symlink to a directory', async () => {
+      await touch('real/a.txt');
+      await fs.symlink('real', path.join(testDir, 'link'));
+      await fs.writeFile(path.join(testDir, '.gitignore'), 'link/**\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
+
+    it('should match a trailing /**/ glob against the content of the directory', async () => {
+      await touch('foo/a.txt');
+      await fs.writeFile(path.join(testDir, '.gitignore'), 'foo/**/\n');
+
+      expect((await run()).findings).toHaveLength(0);
+    });
   });
 
   describe('symlinks', () => {
@@ -765,6 +859,163 @@ src/**/*.tmp`
       expect(findings.map((f) => [f.pattern, f.type, f.reason])).toEqual([
         ['/\\.nothing$/', 'regex', 'no_matches']
       ]);
+    });
+  });
+
+  describe('Python names matched at any depth', () => {
+    const staleValues = async (file: string, content: string) => {
+      await touch(file);
+      await fs.writeFile(path.join(testDir, file), content);
+      return (await run()).findings.map((f) => f.pattern);
+    };
+
+    it('should match pylint ignore names at any depth', async () => {
+      await touch('app/migrations/0001_initial.py');
+      await touch('app/tests/conftest.py');
+
+      expect(
+        await staleValues('.pylintrc', '[MAIN]\nignore=migrations,\n  conftest.py,\n  gone_dir\n')
+      ).toEqual(['gone_dir']);
+    });
+
+    it('should keep pylint ignore paths and globs and other pylint keys relative to the config', async () => {
+      await touch('sub/app/migrations/a.tmp');
+
+      expect(
+        await staleValues(
+          'sub/.pylintrc',
+          '[MAIN]\nignore=migrations/,*.tmp\nsource-roots=migrations\n'
+        )
+      ).toEqual(['*.tmp', 'migrations/', 'migrations']);
+    });
+
+    it('should match flake8 names and globs at any depth below a nested config', async () => {
+      await touch('sub/app/migrations/0001_initial.py');
+      await touch('sub/gen/api_pb2.py');
+      await touch('sub/app/new!1.py');
+      await touch('sub/app/settings.py');
+      await touch('other/outside.py');
+
+      expect(
+        await staleValues(
+          'sub/.flake8',
+          `[flake8]
+exclude =
+  migrations,
+  *_pb2.py,
+  new!*.py,
+  outside.py
+extend-exclude = gen
+per-file-ignores = settings.py:F401
+`
+        )
+      ).toEqual(['outside.py']);
+    });
+
+    it('should keep flake8 paths with a / and filename relative to the config', async () => {
+      await touch('sub/app/migrations/a.py');
+
+      expect(
+        await staleValues('sub/.flake8', '[flake8]\nexclude = migrations/\nfilename = a.py,*.py\n')
+      ).toEqual(['migrations/', '*.py', 'a.py']);
+    });
+
+    it('should match nested directories with flake8 exclude names but not with globs or per-file-ignores', async () => {
+      await touch('app/tests/a.py');
+      await touch('app/conf/a.py');
+      await touch('app/api_gen/a.py');
+
+      expect(
+        await staleValues(
+          '.flake8',
+          '[flake8]\nexclude = conf,*_gen\nextend-exclude = tests\nper-file-ignores =\n  tests:F401\n  a.py:F401\n'
+        )
+      ).toEqual(['*_gen', 'tests']);
+    });
+
+    it('should drop a leading ! of a flake8 name', async () => {
+      await touch('kept.py');
+
+      expect(await staleValues('.flake8', '[flake8]\nexclude = !kept.py,!gone.py\n')).toEqual([
+        '!gone.py'
+      ]);
+    });
+
+    it('should match isort skip names at any depth', async () => {
+      await touch('tools/vendored/setup.py');
+      await touch('app/migrations/0001_initial.py');
+
+      expect(
+        await staleValues(
+          'pyproject.toml',
+          '[tool.isort]\nskip = ["setup.py", "migrations", "gone_dir"]\n'
+        )
+      ).toEqual(['gone_dir']);
+    });
+
+    it('should keep isort skip paths and globs and other isort keys relative to the config', async () => {
+      await touch('sub/app/migrations/a.tmp');
+
+      expect(
+        await staleValues(
+          'sub/pyproject.toml',
+          '[tool.isort]\nskip = ["migrations/", "*.tmp"]\nsrc_paths = ["migrations"]\n'
+        )
+      ).toEqual(['migrations/', '*.tmp', 'migrations']);
+    });
+
+    it('should match coverage source as a path, a glob, a package or a module', async () => {
+      await touch('sub/src/mypkg/_nested/__init__.py');
+      await touch('sub/src/mypkg/single.py');
+      await touch('sub/src/żółw/__init__.py');
+      await touch('sub/my-dir/a.py');
+      await touch('sub/bin/script');
+      await touch('sub/src/folder.py/data.txt');
+      await touch('other/outside/__init__.py');
+      await touch('other/lone.py');
+
+      const source = [
+        'src',
+        'my-dir',
+        'src/mypkg',
+        'src/*/*.py',
+        'mypkg',
+        'mypkg._nested',
+        'mypkg.single',
+        'żółw',
+        'mypkg.gone',
+        'script',
+        'folder',
+        'outside',
+        'lone'
+      ];
+      expect(
+        await staleValues(
+          'sub/pyproject.toml',
+          `[tool.coverage.run]\nsource = ${JSON.stringify(source)}\n`
+        )
+      ).toEqual(['mypkg.gone', 'script', 'folder', 'outside', 'lone']);
+    });
+
+    it('should not match a coverage source that is no module name at any depth', async () => {
+      await touch('src/my-pkg/a.py');
+      await touch('src/1pkg/a.py');
+      await touch('src/pkg/sub/a.py');
+
+      expect(
+        await staleValues(
+          'pyproject.toml',
+          '[tool.coverage.run]\nsource = ["my-pkg", "1pkg", "pkg/sub", "pkg.sub."]\n'
+        )
+      ).toEqual(['my-pkg', '1pkg', 'pkg/sub', 'pkg.sub.']);
+    });
+
+    it('should not match other coverage keys as module names', async () => {
+      await touch('src/mypkg/__init__.py');
+
+      expect(
+        await staleValues('pyproject.toml', '[tool.coverage.run]\nomit = ["mypkg"]\n')
+      ).toEqual(['mypkg']);
     });
   });
 });

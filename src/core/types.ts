@@ -36,10 +36,14 @@ export interface Pattern {
   negated?: boolean;
   /** Whether the pattern is anchored to the config directory (e.g., /pattern in an ignore file) */
   anchored?: boolean;
-  /** Whether the pattern matches at any depth below the config directory (e.g., name in an ignore file) */
+  /** Whether the pattern matches at any depth below the config directory (e.g., name in an ignore file or in flake8 exclude) */
   anyDepth?: boolean;
-  /** Whether the pattern also matches directories, not only files (e.g., glob in an ignore file) */
+  /** Whether a path may also be a dotted Python module name, found at any depth (e.g., coverage run.source) */
+  moduleName?: boolean;
+  /** Whether the pattern also matches directories, not only files (e.g., pattern in an ignore file) */
   matchDirectories?: boolean;
+  /** Whether a trailing /** matches only paths inside the directory, not a file named after it (e.g., gitignore foo/**) */
+  strictDirectoryGlobs?: boolean;
   /** Whether a leading ! is a literal character, not a negation (e.g., \!pattern in an ignore file) */
   literalBang?: boolean;
   /** Value to match when it differs from the raw value (e.g., <rootDir> replaced) */
