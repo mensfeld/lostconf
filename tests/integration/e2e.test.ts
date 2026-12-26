@@ -139,6 +139,23 @@ exclude =
     expect(stalePaths).toContain('*.pyc');
   });
 
+  it('should report a stale pyproject.toml value at its own key', async () => {
+    await fs.writeFile(
+      path.join(testDir, 'pyproject.toml'),
+      `[project]
+name = "ghost"
+
+[tool.coverage.run]
+source = ["ghost"]
+`
+    );
+    await touch('real/a.py');
+
+    const findings = (await run()).findings;
+
+    expect(findings.map((f) => [f.pattern, f.line])).toEqual([['ghost', 5]]);
+  });
+
   it('should not report findings for valid patterns', async () => {
     // Create config with all valid patterns
     await fs.writeFile(path.join(testDir, '.gitignore'), `*.log`);
