@@ -40,7 +40,7 @@ export interface Pattern {
   anyDepth?: boolean;
   /** Whether the pattern also matches directories, not only files (e.g., glob in an ignore file) */
   matchDirectories?: boolean;
-  /** Whether a trailing /** matches only paths inside the directory, not the directory itself (e.g., gitignore foo/**) */
+  /** Whether a trailing /** matches only paths inside the directory, not a file named after it (e.g., gitignore foo/**) */
   strictDirectoryGlobs?: boolean;
   /** Whether a leading ! is a literal character, not a negation (e.g., \!pattern in an ignore file) */
   literalBang?: boolean;
