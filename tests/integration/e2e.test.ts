@@ -808,6 +808,7 @@ src/**/*.tmp`
 exclude =
   migrations,
   *_pb2.py,
+  [!x]ettings.py,
   outside.py
 extend-exclude = gen
 per-file-ignores = settings.py:F401
