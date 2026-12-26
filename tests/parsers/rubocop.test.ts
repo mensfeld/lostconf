@@ -301,6 +301,20 @@ AllCops:
     expect(patterns.map((p) => p.value)).toEqual(['db/schema.rb']);
   });
 
+  it('should report aliased configs larger than yaml parse() allows', () => {
+    // yaml's parse() refuses more than 100 alias uses; the AST walk has no such limit
+    let content = 'Common: &ex\n  - db/schema.rb\n';
+    for (let c = 0; c < 150; c++) {
+      content += `Style/C${c}:\n  Exclude: *ex\n`;
+    }
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns).toHaveLength(150);
+    expect(
+      patterns.every((p) => p.value === 'db/schema.rb' && p.line === 2 && p.column === 5)
+    ).toBe(true);
+  });
+
   it('should return no patterns for an empty or invalid config', () => {
     expect(rubocopParser.parse('.rubocop.yml', '')).toEqual([]);
     expect(
