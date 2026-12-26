@@ -258,6 +258,17 @@ exclude = ["a", ["b"], "c"]
     ]);
   });
 
+  it('should report an array element at column one', () => {
+    const content = `[tool.ruff]
+exclude = [
+"docs"
+]
+`;
+    const patterns = pyprojectParser.parse('pyproject.toml', content);
+
+    expect(patterns).toMatchObject([{ value: 'docs', line: 3, column: 1 }]);
+  });
+
   it('should report a dotted key at the root at its own line', () => {
     const content = `tool.ruff.exclude = ["docs"]
 `;

@@ -64,6 +64,7 @@ function parsePyproject(_filename: string, content: string): Pattern[] {
 
   // smol-toml reports no positions, so locate each value by its own key path in the raw text
   const offsets = findValueOffsets(content);
+  const lineStarts = findLineStarts(content);
 
   for (const fieldPath of PATTERN_FIELDS) {
     const value = getNestedValue(toml, fieldPath);
@@ -75,7 +76,7 @@ function parsePyproject(_filename: string, content: string): Pattern[] {
     for (const [index, v] of values.entries()) {
       if (typeof v !== 'string') continue;
 
-      const { line, column } = toPosition(content, fieldOffsets?.[index] ?? 0);
+      const { line, column } = toPosition(lineStarts, fieldOffsets?.[index] ?? 0);
 
       const type = determinePatternType(v);
 
@@ -341,19 +342,32 @@ function findHeaderEnd(content: string, from: number): number {
   return content.length;
 }
 
-/** 1-based line and column of an offset in the content */
-function toPosition(content: string, offset: number): { line: number; column: number } {
-  let line = 1;
-  let lineStart = 0;
+/** Offset of every line's first character: index i is line i + 1 */
+function findLineStarts(content: string): number[] {
+  const starts = [0];
 
-  for (let i = 0; i < offset; i++) {
-    if (content[i] === '\n') {
-      line++;
-      lineStart = i + 1;
+  for (let i = content.indexOf('\n'); i !== -1; i = content.indexOf('\n', i + 1)) {
+    starts.push(i + 1);
+  }
+
+  return starts;
+}
+
+/** 1-based line and column of an offset; lineStarts is findLineStarts(content) */
+function toPosition(lineStarts: number[], offset: number): { line: number; column: number } {
+  let low = 0;
+  let high = lineStarts.length - 1;
+
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (lineStarts[mid] <= offset) {
+      low = mid;
+    } else {
+      high = mid - 1;
     }
   }
 
-  return { line, column: offset - lineStart + 1 };
+  return { line: low + 1, column: offset - lineStarts[low] + 1 };
 }
 
 /** pyproject.toml parser */
