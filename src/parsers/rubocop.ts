@@ -2,7 +2,7 @@
  * Parser for .rubocop.yml files
  */
 
-import { isAlias, isMap, isScalar, isSeq, parseDocument, Scalar } from 'yaml';
+import { isAlias, isMap, isScalar, isSeq, parseDocument, Scalar, visit } from 'yaml';
 import type { Document, ParsedNode, ScalarTag, YAMLSeq } from 'yaml';
 import type { Pattern } from '../core/types.js';
 import { PatternType } from '../core/types.js';
@@ -36,6 +36,7 @@ function parseRubocop(_filename: string, content: string): Pattern[] {
 
   // Node ranges give each occurrence of a value its own position; a text lookup by value cannot
   const lineStarts = findLineStarts(content);
+  const anchors: AnchorIndex = { collected: false, byName: new Map() };
   const patterns: Pattern[] = [];
 
   for (const cop of doc.contents.items) {
@@ -46,9 +47,9 @@ function parseRubocop(_filename: string, content: string): Pattern[] {
       if (!isScalar(setting.key) || !isPathField(setting.key.value)) {
         continue;
       }
-      const list = findPathList(setting.value, doc);
+      const list = findPathList(setting.value, doc, anchors);
       if (list) {
-        extractPatterns(list, doc, lineStarts, patterns);
+        extractPatterns(list, doc, lineStarts, anchors, patterns);
       }
     }
   }
@@ -61,14 +62,43 @@ function isPathField(key: unknown): boolean {
   return key === 'Exclude' || key === 'Include';
 }
 
+/** Document anchors, collected on first use so alias-free configs never walk for them */
+interface AnchorIndex {
+  collected: boolean;
+  byName: Map<string, ParsedNode>;
+}
+
+/** The node an anchor name points at; Alias.resolve(doc) without a ctx re-walks the document per call */
+function anchorFor(
+  name: string,
+  doc: Document.Parsed,
+  anchors: AnchorIndex
+): ParsedNode | undefined {
+  if (!anchors.collected) {
+    visit(doc, {
+      Node: (_key, node) => {
+        if (node.anchor) {
+          // visit() types nodes as unparsed; the nodes of a parsed document carry their range
+          anchors.byName.set(node.anchor, node as ParsedNode);
+        }
+      }
+    });
+    anchors.collected = true;
+  }
+  return anchors.byName.get(name);
+}
+
 /** The Exclude/Include list a setting holds; an alias stands for the list it points at */
-function findPathList(value: ParsedNode | null, doc: Document.Parsed): YAMLSeq.Parsed | undefined {
+function findPathList(
+  value: ParsedNode | null,
+  doc: Document.Parsed,
+  anchors: AnchorIndex
+): YAMLSeq.Parsed | undefined {
   if (isSeq(value)) {
     return value;
   }
-  const list = isAlias(value) ? value.resolve(doc) : undefined;
-  // resolve() types its result as unparsed; nodes of a parsed document carry their range
-  return isSeq(list) ? (list as YAMLSeq.Parsed) : undefined;
+  const list = isAlias(value) ? anchorFor(value.source, doc, anchors) : undefined;
+  return isSeq(list) ? list : undefined;
 }
 
 /** Extract patterns from one Exclude/Include list, each entry at its own position */
@@ -76,10 +106,11 @@ function extractPatterns(
   list: YAMLSeq.Parsed,
   doc: Document.Parsed,
   lineStarts: number[],
+  anchors: AnchorIndex,
   patterns: Pattern[]
 ): void {
   for (const entry of list.items) {
-    const item = scalarOf(entry, doc);
+    const item = scalarOf(entry, doc, anchors);
     if (!item) {
       continue;
     }
@@ -112,12 +143,16 @@ function extractPatterns(
 }
 
 /** The scalar an entry holds; an alias stands for the scalar it points at */
-function scalarOf(entry: ParsedNode, doc: Document.Parsed): Scalar.Parsed | undefined {
+function scalarOf(
+  entry: ParsedNode,
+  doc: Document.Parsed,
+  anchors: AnchorIndex
+): Scalar.Parsed | undefined {
   if (isScalar(entry)) {
     return entry;
   }
-  const node = isAlias(entry) ? entry.resolve(doc) : undefined;
-  return isScalar(node) ? (node as Scalar.Parsed) : undefined;
+  const node = isAlias(entry) ? anchorFor(entry.source, doc, anchors) : undefined;
+  return isScalar(node) ? node : undefined;
 }
 
 /** Line and column of a scalar's value text; a quoted scalar's range starts at its opening quote */

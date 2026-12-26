@@ -290,6 +290,17 @@ AllCops:
     expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([['db/schema.rb', 2, 16]]);
   });
 
+  it('should skip aliases of unknown anchors', () => {
+    const content = `AllCops:
+  Exclude:
+    - *missing
+    - db/schema.rb
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => p.value)).toEqual(['db/schema.rb']);
+  });
+
   it('should return no patterns for an empty or invalid config', () => {
     expect(rubocopParser.parse('.rubocop.yml', '')).toEqual([]);
     expect(
