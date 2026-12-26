@@ -848,11 +848,13 @@ per-file-ignores = settings.py:F401
     });
 
     it('should match coverage source as a path, a glob, a package or a module', async () => {
-      await touch('sub/src/mypkg/nested/__init__.py');
+      await touch('sub/src/mypkg/_nested/__init__.py');
       await touch('sub/src/mypkg/single.py');
       await touch('sub/src/żółw/__init__.py');
       await touch('sub/my-dir/a.py');
+      await touch('sub/bin/script');
       await touch('other/outside/__init__.py');
+      await touch('other/lone.py');
 
       const source = [
         'src',
@@ -860,18 +862,20 @@ per-file-ignores = settings.py:F401
         'src/mypkg',
         'src/*/*.py',
         'mypkg',
-        'mypkg.nested',
+        'mypkg._nested',
         'mypkg.single',
         'żółw',
         'mypkg.gone',
-        'outside'
+        'script',
+        'outside',
+        'lone'
       ];
       expect(
         await staleValues(
           'sub/pyproject.toml',
           `[tool.coverage.run]\nsource = ${JSON.stringify(source)}\n`
         )
-      ).toEqual(['mypkg.gone', 'outside']);
+      ).toEqual(['mypkg.gone', 'script', 'outside', 'lone']);
     });
 
     it('should not match a coverage source that is no module name at any depth', async () => {
