@@ -51,7 +51,11 @@ export function validatePattern(
       return validatePathPattern(resolvedPattern, tree);
 
     case PatternType.GLOB: {
-      const globOptions = { anchored: pattern.anchored, literalBang: pattern.literalBang };
+      const globOptions = {
+        anchored: pattern.anchored,
+        literalBang: pattern.literalBang,
+        strictDirectoryGlobs: pattern.strictDirectoryGlobs
+      };
       if (globBaseInIgnoredDirectory(resolvedPattern, tree, globOptions)) {
         return { valid: true };
       }

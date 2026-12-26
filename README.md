@@ -239,6 +239,7 @@ lostconf checks each pattern against a scan of the files on disk. What the scan 
 - A pattern with no `/` other than a trailing one (`NOTES.md`, `*.log`, `logs/`) matches at any depth below the ignore file's directory.
 - A trailing `/` matches directories only.
 - Globs also match directories (`**/fixtures`, `spec/*`).
+- A trailing `/**` matches only paths inside the directory: `foo/**` does not match a file named `foo`.
 - A leading `\#` or `\!` is a literal `#` or `!`, and a trailing `\ ` keeps the space.
 - In `.dockerignore`, every pattern matches from the `.dockerignore` file's directory only, as Docker matches from the build context root: `*.log` does not match `a/x.log`.
 

@@ -16,6 +16,16 @@ describe('globMatches', () => {
     expect(globMatches('!*.md', ['!a.md', 'x.md'], { literalBang: true })).toEqual(['!a.md']);
   });
 
+  it('should not match the parent of a trailing /** glob with strictDirectoryGlobs', () => {
+    expect(globMatches('foo/**', ['foo', 'foo/a.txt'], { strictDirectoryGlobs: true })).toEqual([
+      'foo/a.txt'
+    ]);
+  });
+
+  it('should match the parent of a trailing /** glob without strictDirectoryGlobs', () => {
+    expect(globMatches('foo/**', ['foo', 'foo/a.txt'])).toEqual(['foo', 'foo/a.txt']);
+  });
+
   it('should match simple wildcard patterns', () => {
     const matches = globMatches('*.ts', files);
     expect(matches).toContain('src/index.ts');

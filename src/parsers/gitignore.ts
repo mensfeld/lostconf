@@ -73,6 +73,7 @@ function parseIgnoreFile(
       column: 1,
       negated,
       matchDirectories: true,
+      strictDirectoryGlobs: true,
       // Every pattern in a root-only file matches from the config directory, never by basename
       ...((anchored || options.rootOnly) && { anchored: true }),
       ...(anyDepth && { anyDepth }),
