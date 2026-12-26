@@ -345,6 +345,25 @@ Style/A:
     ]);
   });
 
+  it('should resolve an alias to the anchor of its own name, not the nearest anchor', () => {
+    const content = `Style/A:
+  Exclude: &a
+    - keep.rb
+Style/B:
+  Exclude: &b
+    - lib/gone.rb
+Style/C:
+  Exclude: *a
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([
+      ['keep.rb', 3, 7],
+      ['lib/gone.rb', 6, 7],
+      ['keep.rb', 3, 7]
+    ]);
+  });
+
   it('should resolve an alias to the anchor of its name defined last before it', () => {
     const content = `Style/A:
   Exclude: &x
