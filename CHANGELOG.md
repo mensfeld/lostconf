@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Jest `*PathIgnorePatterns` are always matched as regexes against the absolute path of files and directories below the `rootDir` (e.g. `__perf__`, `/node_modules/`), `<rootDir>` and the `rootDir` option are resolved as Jest does, and values with JSON escapes are reported at their real line, instead of reporting present paths as stale
 - RuboCop `!ruby/regexp` entries in `Exclude`/`Include` are checked as regexps (Ruby `\A`, `\z`, `\Z` anchors mapped; entries with flags or Ruby-only syntax such as `\h` or `[[:alpha:]]` skipped) at their real line, instead of being reported as missing absolute paths at line 1; plain strings are always matched as paths or globs, never as regexps (e.g. `lib/c++_ext.rb`)
 - Report pyproject.toml findings at the line and column of their own key or array element, instead of the first place the same text appears in the file; values with TOML escapes (e.g. `\\.`) or in multi-line strings are no longer reported at line 1
+- Report each RuboCop `Exclude`/`Include` finding at the line and column of its own entry, instead of reporting every occurrence of a repeated value at the first one's line; entries in flow lists (e.g. `Exclude: ["a", "b"]`) are now reported at their own position and entries aliased to a scalar (e.g. `- *anchor`) at the anchor's line and column, instead of line 1
 
 ## [0.5.0] - 2026-11-10
 

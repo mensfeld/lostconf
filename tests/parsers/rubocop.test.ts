@@ -155,4 +155,138 @@ Style/Documentation:
     expect(patterns.map((p) => p.type)).toEqual([PatternType.PATH, PatternType.GLOB]);
     expect(stale('.rubocop.yml', content)).toEqual([]);
   });
+
+  it('should report a value listed under AllCops and under a cop at their own lines', () => {
+    const content = `AllCops:
+  Exclude:
+    - vendor/**
+Style/MultilineOperationIndentation:
+  Exclude:
+    - vendor/**
+`;
+    expect(stale('.rubocop.yml', content)).toEqual([
+      '3:glob:no_matches:vendor/**',
+      '6:glob:no_matches:vendor/**'
+    ]);
+  });
+
+  it('should report a value listed twice in one list at both lines', () => {
+    const content = `AllCops:
+  Exclude:
+    - db/schema.rb
+    - db/schema.rb
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([
+      ['db/schema.rb', 3, 7],
+      ['db/schema.rb', 4, 7]
+    ]);
+  });
+
+  it('should report the same value in two cops without AllCops at their own lines', () => {
+    const content = `Style/A:
+  Exclude:
+    - db/schema.rb
+Style/B:
+  Include:
+    - db/schema.rb
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([
+      ['db/schema.rb', 3, 7],
+      ['db/schema.rb', 6, 7]
+    ]);
+  });
+
+  it('should report a plain and a quoted duplicate at their own lines and columns', () => {
+    const content = `AllCops:
+  Exclude:
+    - db/schema.rb
+Style/A:
+  Exclude:
+    - "db/schema.rb"
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([
+      ['db/schema.rb', 3, 7],
+      ['db/schema.rb', 6, 8]
+    ]);
+  });
+
+  it('should report duplicate !ruby/regexp entries at their own lines', () => {
+    const content = `AllCops:
+  Exclude:
+    - !ruby/regexp /nomatch bar/
+    - !ruby/regexp /nomatch#b/
+Style/A:
+  Exclude:
+    - !ruby/regexp /nomatch bar/
+    - !ruby/regexp /nomatch#b/
+`;
+    const regexps = rubocopParser
+      .parse('.rubocop.yml', content)
+      .filter((p) => p.type === PatternType.REGEX);
+
+    expect(regexps.map((p) => [p.value, p.line, p.column])).toEqual([
+      ['/nomatch bar/', 3, 20],
+      ['/nomatch#b/', 4, 20],
+      ['/nomatch bar/', 7, 20],
+      ['/nomatch#b/', 8, 20]
+    ]);
+  });
+
+  it('should report flow list entries at their own line and column', () => {
+    const content = `AllCops:
+  Exclude: ["db/schema.rb", "db/schema.rb"]
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([
+      ['db/schema.rb', 2, 14],
+      ['db/schema.rb', 2, 30]
+    ]);
+  });
+
+  it('should report a value also listed under a key the parser skips at its own line', () => {
+    const content = `Style/A:
+  Methods:
+    - db/schema.rb
+AllCops:
+  Exclude:
+    - db/schema.rb
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([['db/schema.rb', 6, 7]]);
+  });
+
+  it('should report aliased list entries at the anchor line', () => {
+    const content = `AllCops:
+  Exclude: &ex
+    - db/schema.rb
+Style/A:
+  Exclude: *ex
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([
+      ['db/schema.rb', 3, 7],
+      ['db/schema.rb', 3, 7]
+    ]);
+  });
+
+  it('should report an aliased scalar at the anchor line and column', () => {
+    const content = `inherit_from: .rubocop_todo.yml
+Common: &stale db/schema.rb
+AllCops:
+  Exclude:
+    - *stale
+`;
+    const patterns = rubocopParser.parse('.rubocop.yml', content);
+
+    expect(patterns.map((p) => [p.value, p.line, p.column])).toEqual([['db/schema.rb', 2, 16]]);
+  });
 });

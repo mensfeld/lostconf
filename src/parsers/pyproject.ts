@@ -6,6 +6,7 @@ import { parse as parseToml } from 'smol-toml';
 import type { Pattern } from '../core/types.js';
 import { PatternType } from '../core/types.js';
 import type { Parser } from '../plugin/types.js';
+import { findLineStarts, toPosition } from './positions.js';
 import { isGlobPattern } from '../validator/glob.js';
 
 type TomlValue = Record<string, unknown>;
@@ -334,34 +335,6 @@ function findHeaderEnd(content: string, from: number): number {
   }
 
   return content.length;
-}
-
-/** Offset of every line's first character: index i is line i + 1 */
-function findLineStarts(content: string): number[] {
-  const starts = [0];
-
-  for (let i = content.indexOf('\n'); i !== -1; i = content.indexOf('\n', i + 1)) {
-    starts.push(i + 1);
-  }
-
-  return starts;
-}
-
-/** 1-based line and column of an offset; lineStarts is findLineStarts(content) */
-function toPosition(lineStarts: number[], offset: number): { line: number; column: number } {
-  let low = 0;
-  let high = lineStarts.length - 1;
-
-  while (low < high) {
-    const mid = (low + high + 1) >> 1;
-    if (lineStarts[mid] <= offset) {
-      low = mid;
-    } else {
-      high = mid - 1;
-    }
-  }
-
-  return { line: low + 1, column: offset - lineStarts[low] + 1 };
 }
 
 /** pyproject.toml parser */

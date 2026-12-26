@@ -306,12 +306,9 @@ describe('CLI Integration Tests', () => {
     });
 
     it('should sort findings on one line without a column by pattern', async () => {
-      await fs.writeFile(
-        path.join(testDir, '.rubocop.yml'),
-        'AllCops:\n  Exclude: ["zz/**", "aa/**"]\n'
-      );
+      await fs.writeFile(path.join(testDir, '.reek.yml'), 'exclude_paths: [zz-stale, aa-stale]\n');
 
-      expect(await findingKeys()).toEqual(['.rubocop.yml:1::aa/**', '.rubocop.yml:1::zz/**']);
+      expect(await findingKeys()).toEqual(['.reek.yml:1::aa-stale', '.reek.yml:1::zz-stale']);
     });
 
     it('should sort files by code unit, not by locale', async () => {
