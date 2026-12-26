@@ -396,6 +396,104 @@ exclude = ["real"]
     expect(patterns).toMatchObject([{ value: 'pdm', line: 5, column: 11 }]);
   });
 
+  it('should report a key after a bare value line', () => {
+    const content = `[tool.black]
+line-length = 88
+exclude = "docs"
+`;
+    const patterns = pyprojectParser.parse('pyproject.toml', content);
+
+    expect(patterns).toMatchObject([{ value: 'docs', line: 3, column: 11 }]);
+  });
+
+  it('should report a key after a bare value with a comment', () => {
+    const content = `[tool.black]
+line-length = 88 # a, b
+exclude = "docs"
+`;
+    const patterns = pyprojectParser.parse('pyproject.toml', content);
+
+    expect(patterns).toMatchObject([{ value: 'docs', line: 3, column: 11 }]);
+  });
+
+  it('should report a string after a number in a single-line array', () => {
+    const content = `[tool.ruff]
+exclude = [1, "docs"]
+`;
+    const patterns = pyprojectParser.parse('pyproject.toml', content);
+
+    expect(patterns).toMatchObject([{ value: 'docs', line: 2, column: 15 }]);
+  });
+
+  it('should report a key after a nested number array', () => {
+    const content = `[tool.ruff]
+x = [[1], 2]
+exclude = ["docs"]
+`;
+    const patterns = pyprojectParser.parse('pyproject.toml', content);
+
+    expect(patterns).toMatchObject([{ value: 'docs', line: 3, column: 12 }]);
+  });
+
+  it('should report a key after an inline table with a bare value', () => {
+    const content = `[tool.ruff]
+x = { a = 1 }
+exclude = ["docs"]
+`;
+    const patterns = pyprojectParser.parse('pyproject.toml', content);
+
+    expect(patterns).toMatchObject([{ value: 'docs', line: 3, column: 12 }]);
+  });
+
+  it('should report a string after an empty string in one array', () => {
+    const content = `[tool.ruff]
+exclude = ["", "docs"]
+`;
+    const patterns = pyprojectParser.parse('pyproject.toml', content);
+
+    expect(patterns).toMatchObject([{ value: '' }, { value: 'docs', line: 2, column: 16 }]);
+  });
+
+  it('should report a key after a triple string holding two-quote runs', () => {
+    const content = `[tool.ruff]
+x = """a ""b"" = c"""
+exclude = ["docs"]
+`;
+    const patterns = pyprojectParser.parse('pyproject.toml', content);
+
+    expect(patterns).toMatchObject([{ value: 'docs', line: 3, column: 12 }]);
+  });
+
+  it('should report a key after a triple string with an escaped quote and quote runs', () => {
+    const content = `[tool.ruff]
+x = """a"\\""" b"""
+exclude = ["docs"]
+`;
+    const patterns = pyprojectParser.parse('pyproject.toml', content);
+
+    expect(patterns).toMatchObject([{ value: 'docs', line: 3, column: 12 }]);
+  });
+
+  it('should report a key after an empty inline table', () => {
+    const content = `[tool.ruff]
+x = {}
+exclude = ["docs"]
+`;
+    const patterns = pyprojectParser.parse('pyproject.toml', content);
+
+    expect(patterns).toMatchObject([{ value: 'docs', line: 3, column: 12 }]);
+  });
+
+  it('should skip a BOM before the extracted table', () => {
+    const content = '\uFEFF[tool.ruff]\ninclude = ["a"]\nexclude = ["docs"]\n';
+    const patterns = pyprojectParser.parse('pyproject.toml', content);
+
+    expect(patterns).toMatchObject([
+      { value: 'docs', line: 3, column: 12 },
+      { value: 'a', line: 2, column: 12 }
+    ]);
+  });
+
   it('should handle invalid TOML gracefully', () => {
     const content = `invalid toml content [[[`;
     const patterns = pyprojectParser.parse('pyproject.toml', content);
