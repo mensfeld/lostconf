@@ -2,11 +2,12 @@
  * Parser for .rubocop.yml files
  */
 
-import { parse as parseYaml } from 'yaml';
-import type { ScalarTag } from 'yaml';
+import { isAlias, isMap, isScalar, isSeq, parseDocument, Scalar, visit } from 'yaml';
+import type { Document, ParsedNode, ScalarTag, YAMLSeq } from 'yaml';
 import type { Pattern } from '../core/types.js';
 import { PatternType } from '../core/types.js';
 import type { Parser } from '../plugin/types.js';
+import { findLineStarts, toPosition } from './positions.js';
 import { isGlobPattern } from '../validator/glob.js';
 import { isValidRegex } from '../validator/regex.js';
 
@@ -21,101 +22,159 @@ const rubyRegexpTag: ScalarTag = {
   resolve: (str: string) => new RubyRegexp(str.trim())
 };
 
-interface RubocopConfig {
-  AllCops?: {
-    Exclude?: (string | RubyRegexp)[];
-    Include?: (string | RubyRegexp)[];
-  };
-  [key: string]: unknown;
-}
-
 /** Parse .rubocop.yml and extract patterns */
 function parseRubocop(_filename: string, content: string): Pattern[] {
+  let doc: Document.Parsed;
+  try {
+    doc = parseDocument(content, { customTags: [rubyRegexpTag] });
+  } catch {
+    return [];
+  }
+  if (doc.errors.length > 0 || !isMap(doc.contents)) {
+    return [];
+  }
+
+  // Node ranges give each occurrence of a value its own position; a text lookup by value cannot
+  const lineStarts = findLineStarts(content);
+  const anchors: AnchorIndex = { collected: false, targets: new Map() };
   const patterns: Pattern[] = [];
 
-  let config: RubocopConfig;
-  try {
-    config = parseYaml(content, { customTags: [rubyRegexpTag] }) as RubocopConfig;
-  } catch {
-    return patterns;
-  }
-
-  if (!config || typeof config !== 'object') {
-    return patterns;
-  }
-
-  // Build line map for accurate line numbers
-  const lineMap = buildLineMap(content);
-
-  // Extract patterns from AllCops
-  if (config.AllCops) {
-    extractPatterns(config.AllCops.Exclude, patterns, lineMap);
-    extractPatterns(config.AllCops.Include, patterns, lineMap);
-  }
-
-  // Extract patterns from individual cops
-  for (const [key, value] of Object.entries(config)) {
-    if (key === 'AllCops' || !value || typeof value !== 'object') {
+  for (const cop of doc.contents.items) {
+    const copValue = resolveNode(cop.value, doc, anchors);
+    if (!isMap(copValue)) {
       continue;
     }
-
-    const cop = value as Record<string, unknown>;
-    if (Array.isArray(cop.Exclude)) {
-      extractPatterns(cop.Exclude, patterns, lineMap);
-    }
-    if (Array.isArray(cop.Include)) {
-      extractPatterns(cop.Include, patterns, lineMap);
+    for (const setting of copValue.items) {
+      const key = resolveNode(setting.key, doc, anchors);
+      if (!isScalar(key) || !isPathField(key.value)) {
+        continue;
+      }
+      const list = findPathList(setting.value, doc, anchors);
+      if (list) {
+        extractPatterns(list, doc, lineStarts, anchors, patterns);
+      }
     }
   }
 
   return patterns;
 }
 
-/** Extract patterns from an array of values */
-function extractPatterns(
-  values: unknown[] | undefined,
-  patterns: Pattern[],
-  lineMap: Map<string, { line: number; column?: number }>
-): void {
-  if (!Array.isArray(values)) {
-    return;
-  }
+/** Check if a key is a path-related field */
+function isPathField(key: unknown): boolean {
+  return key === 'Exclude' || key === 'Include';
+}
 
-  for (const value of values) {
-    if (value instanceof RubyRegexp) {
-      const source = rubyRegexpToSource(value.raw);
+/** Each alias node's target, recorded in one document pass on first alias use */
+interface AnchorIndex {
+  collected: boolean;
+  targets: Map<ParsedNode, ParsedNode>;
+}
+
+/**
+ * The node a value stands for; an alias means the anchor of its name defined last before it,
+ * and an alias before its anchor or of an unknown name stands for nothing
+ */
+function resolveNode(
+  value: ParsedNode | null,
+  doc: Document.Parsed,
+  anchors: AnchorIndex
+): ParsedNode | null {
+  let node = value;
+  while (node && isAlias(node)) {
+    if (!anchors.collected) {
+      // visit() walks in document order, so the latest anchor seen is the one each alias means;
+      // Alias.resolve(doc) without a ctx would re-walk the document per alias instead
+      const latest = new Map<string, ParsedNode>();
+      visit(doc, {
+        Node: (_key, seen) => {
+          // visit() types nodes as unparsed; the nodes of a parsed document carry their range
+          const parsed = seen as ParsedNode;
+          if (isAlias(parsed)) {
+            const target = latest.get(parsed.source);
+            if (target) {
+              anchors.targets.set(parsed, target);
+            }
+          }
+          if (parsed.anchor) {
+            latest.set(parsed.anchor, parsed);
+          }
+        }
+      });
+      anchors.collected = true;
+    }
+    node = anchors.targets.get(node) ?? null;
+  }
+  return node;
+}
+
+/** The Exclude/Include list a setting holds; an alias stands for the list it points at */
+function findPathList(
+  value: ParsedNode | null,
+  doc: Document.Parsed,
+  anchors: AnchorIndex
+): YAMLSeq.Parsed | undefined {
+  const list = resolveNode(value, doc, anchors);
+  return isSeq(list) ? list : undefined;
+}
+
+/** Extract patterns from one Exclude/Include list, each entry at its own position */
+function extractPatterns(
+  list: YAMLSeq.Parsed,
+  doc: Document.Parsed,
+  lineStarts: number[],
+  anchors: AnchorIndex,
+  patterns: Pattern[]
+): void {
+  for (const entry of list.items) {
+    const item = scalarOf(entry, doc, anchors);
+    if (!item) {
+      continue;
+    }
+
+    if (item.value instanceof RubyRegexp) {
+      const source = rubyRegexpToSource(item.value.raw);
       if (source === null) {
         continue;
       }
-      const lineInfo = lineMap.get(value.raw);
+      const { line, column } = positionOf(item, lineStarts);
       patterns.push({
-        value: value.raw,
+        value: item.value.raw,
         resolvedValue: source,
         type: PatternType.REGEX,
-        line: lineInfo?.line ?? 1,
-        column: lineInfo?.column
+        line,
+        column
       });
       continue;
     }
 
-    if (typeof value !== 'string') {
+    if (typeof item.value !== 'string') {
       continue;
     }
 
-    const lineInfo = lineMap.get(value);
-    const line = lineInfo?.line ?? 1;
-    const column = lineInfo?.column;
-
     // RuboCop matches a plain string as a glob (File.fnmatch?), never as a regexp
-    const type = isGlobPattern(value) ? PatternType.GLOB : PatternType.PATH;
-
-    patterns.push({
-      value,
-      type,
-      line,
-      column
-    });
+    const type = isGlobPattern(item.value) ? PatternType.GLOB : PatternType.PATH;
+    const { line, column } = positionOf(item, lineStarts);
+    patterns.push({ value: item.value, type, line, column });
   }
+}
+
+/** The scalar an entry holds; an alias stands for the scalar it points at */
+function scalarOf(
+  entry: ParsedNode,
+  doc: Document.Parsed,
+  anchors: AnchorIndex
+): Scalar.Parsed | undefined {
+  const node = resolveNode(entry, doc, anchors);
+  return isScalar(node) ? node : undefined;
+}
+
+/** Line and column of a scalar's value text; a quoted scalar's range starts at its opening quote */
+function positionOf(item: Scalar.Parsed, lineStarts: number[]): { line: number; column: number } {
+  const { line, column } = toPosition(lineStarts, item.range[0]);
+  if (item.type === Scalar.QUOTE_SINGLE || item.type === Scalar.QUOTE_DOUBLE) {
+    return { line, column: column + 1 };
+  }
+  return { line, column };
 }
 
 /** Convert a Ruby regexp literal to a JS regex source, or null when it cannot be checked faithfully */
@@ -131,34 +190,6 @@ function rubyRegexpToSource(raw: string): string | null {
   );
   // The unicode flag rejects Ruby syntax that a flagless JS RegExp reads differently (\h, [[:alpha:]])
   return isValidRegex(source, 'u') ? source : null;
-}
-
-/** Build a map of string values to their line numbers */
-function buildLineMap(content: string): Map<string, { line: number; column?: number }> {
-  const map = new Map<string, { line: number; column?: number }>();
-  const lines = content.split('\n');
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const lineNum = i + 1;
-
-    // Match YAML list items: - value or - "value" or - 'value', optionally tagged (- !ruby/regexp /re/)
-    const listMatch = line.match(/^\s*-\s+(!\S+\s+)?(?:"([^"]+)"|'([^']+)'|([^\s#]+))/);
-    if (listMatch) {
-      let value = listMatch[2] || listMatch[3] || listMatch[4];
-      if (listMatch[1] && listMatch[4]) {
-        // An unquoted tagged value may hold spaces and # (- !ruby/regexp /a b#c/), so it runs to a ' #' comment
-        const rest = line.slice(listMatch[0].length - listMatch[4].length);
-        const comment = rest.search(/\s#/);
-        value = (comment === -1 ? rest : rest.slice(0, comment)).trimEnd();
-      }
-      if (value && !map.has(value)) {
-        map.set(value, { line: lineNum, column: line.indexOf(value) + 1 });
-      }
-    }
-  }
-
-  return map;
 }
 
 /** Rubocop parser */
