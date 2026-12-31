@@ -109,8 +109,8 @@ function parseCredoConfig(filename: string, content: string): Pattern[] {
       // Modifiers (i, x, ...) change what a flagless JS RegExp would match
       if (!value || match[4] || !inFileKey(offset + index)) continue;
 
-      // Only lowercase sigils drop \ before their closing delimiter; ~R keeps it literal
-      // (deprecated there, gone in Elixir v2.0) and the unicode check below rejects the \"
+      // ~r unescapes \" (Elixir drops \ before a closing delimiter); ~R does not unescape
+      // it (Elixir deprecates that escape, gone in v2.0), so the unicode check skips it
       const source =
         match[0][1] === 'R'
           ? value
