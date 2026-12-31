@@ -12,12 +12,13 @@ import { isValidRegex } from '../validator/regex.js';
 /** Closing delimiter of a sigil whose opener is a bracket; any other opener closes itself */
 const SIGIL_CLOSERS: Record<string, string> = { '{': '}', '[': ']', '(': ')', '<': '>' };
 
-/** A `~r"..."`, `~r/.../` or `~r{...}` regex sigil: body in group 1, 2 or 3, modifiers in group 4 */
-const REGEX_SIGIL = /~r(?:"((?:[^"\\]|\\.)*)"|\/((?:[^/\\]|\\.)*)\/|\{([^}]*)\})([a-zA-Z]*)/g;
+/** A `~r`/`~R` regex sigil: body in group 1, 2 or 3 (by delimiter), modifiers in group 4 */
+const REGEX_SIGIL =
+  /~[rR](?:"((?:[^"\\]|\\.)*)"|\/((?:[^/\\]|\\.)*)\/|\{((?:[^}\\]|\\.)*)\})([a-zA-Z]*)/g;
 
 /**
  * Offset ranges of every `files: %{...}` map and `requires: [...]` list. Only they hold files
- * (`included`/`excluded` filters, required check sources); every other `~r` (e.g. a check's
+ * (`included`/`excluded` filters, required check sources); every other `~r`/`~R` (e.g. a check's
  * `ignore_names`) matches module or other names.
  */
 function findFileKeyRanges(content: string): [number, number][] {
@@ -108,10 +109,14 @@ function parseCredoConfig(filename: string, content: string): Pattern[] {
       // Modifiers (i, x, ...) change what a flagless JS RegExp would match
       if (!value || match[4] || !inFileKey(offset + index)) continue;
 
-      // PCRE reads \" as ", which the unicode check below would reject
-      const source = value.replace(/\\(.)/g, (escape: string, char: string) =>
-        char === '"' ? char : escape
-      );
+      // ~r unescapes \" (Elixir drops \ before a closing delimiter); ~R does not unescape
+      // it (Elixir deprecates that escape, gone in v2.0), so the unicode check skips it
+      const source =
+        match[0][1] === 'R'
+          ? value
+          : value.replace(/\\(.)/g, (escape: string, char: string) =>
+              char === '"' ? char : escape
+            );
       // The unicode flag rejects PCRE syntax that a flagless JS RegExp reads differently (\A, (?i))
       if (!isValidRegex(source, 'u')) continue;
 
