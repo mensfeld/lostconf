@@ -52,14 +52,15 @@ describe('credoParser', () => {
 
   it('should extract regexes with / in a quote, slash or brace sigil', () => {
     const content =
-      '%{configs: [%{files: %{excluded: [~r"/a\\"b/", ~r/\\/c\\//, ~r{/d/}, "gone/"]}}]}';
+      '%{configs: [%{files: %{excluded: [~r"/a\\"b/", ~r/\\/c\\//, ~r{a\\}b}, ~r{/d/}, "gone/"]}}]}';
     const patterns = credoParser.parse('.credo.exs', content);
 
     expect(patterns.map((p) => [p.value, p.resolvedValue, p.type, p.column])).toEqual([
       ['/a\\"b/', '/a"b/', PatternType.REGEX, 35],
       ['\\/c\\/', undefined, PatternType.REGEX, 47],
-      ['/d/', undefined, PatternType.REGEX, 58],
-      ['gone/', undefined, PatternType.PATH, 67]
+      ['a\\}b', undefined, PatternType.REGEX, 58],
+      ['/d/', undefined, PatternType.REGEX, 68],
+      ['gone/', undefined, PatternType.PATH, 77]
     ]);
   });
 
@@ -78,6 +79,47 @@ describe('credoParser', () => {
     expect(patterns.map((p) => [p.value, p.type])).toEqual([
       ['legacy', PatternType.REGEX],
       ['old.ex', PatternType.REGEX]
+    ]);
+  });
+
+  it('should extract uppercase ~R sigils as absolute-path regexes', () => {
+    const content = '%{configs: [%{files: %{excluded: [~R"/deps/", ~R/deps/, ~R{deps/}]}}]}';
+    const patterns = credoParser.parse('.credo.exs', content);
+
+    expect(patterns.map((p) => [p.value, p.type, p.absolutePathRegex, p.basePath])).toEqual([
+      ['/deps/', PatternType.REGEX, true, '.'],
+      ['deps', PatternType.REGEX, true, '.'],
+      ['deps/', PatternType.REGEX, true, '.']
+    ]);
+    expect(stale('.credo.exs', content)).toEqual([]);
+    expect(stale('config/.credo.exs', content)).toEqual([]);
+    expect(credoParser.parse('apps/web/.credo.exs', content)[0].basePath).toBe('apps/web');
+  });
+
+  it('should report a stale path in an uppercase sigil', () => {
+    const content = '%{configs: [%{files: %{excluded: [~R"/gone/"]}}]}';
+
+    expect(stale('.credo.exs', content)).toEqual(['1:/gone/']);
+  });
+
+  it('should skip an uppercase sigil with modifiers or syntax that JavaScript reads differently', () => {
+    const content =
+      '%{configs: [%{files: %{excluded: [~R"/DEPS/"i, ~R"(?i)/deps/", ~R"\\Alib", ~R"/x/"]}}]}';
+    const patterns = credoParser.parse('.credo.exs', content);
+
+    expect(patterns.map((p) => p.value)).toEqual(['/x/']);
+  });
+
+  it('should keep backslashes literal in an uppercase sigil', () => {
+    const content =
+      '%{configs: [%{files: %{excluded: [~R/a\\/b/, ~R{a\\}b}, ~R"\\.", ~R"a\\"b", "lib/"]}}]}';
+    const patterns = credoParser.parse('.credo.exs', content);
+
+    expect(patterns.map((p) => [p.value, p.resolvedValue, p.type, p.column])).toEqual([
+      ['a\\/b', undefined, PatternType.REGEX, 35],
+      ['a\\}b', undefined, PatternType.REGEX, 45],
+      ['\\.', undefined, PatternType.REGEX, 55],
+      ['lib/', undefined, PatternType.PATH, 73]
     ]);
   });
 

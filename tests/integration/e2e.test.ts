@@ -156,6 +156,18 @@ source = ["ghost"]
     expect(findings.map((f) => [f.pattern, f.line])).toEqual([['ghost', 5]]);
   });
 
+  it('should not report credo ~R sigils as stale paths', async () => {
+    await touch('deps/jason/mix.exs');
+    await fs.writeFile(
+      path.join(testDir, '.credo.exs'),
+      '%{configs: [%{files: %{excluded: [~R"/deps/", ~R/deps/, ~R{deps/}]}}]}'
+    );
+
+    const findings = (await run()).findings;
+
+    expect(findings.filter((f) => f.parser === 'credo')).toEqual([]);
+  });
+
   it('should not report findings for valid patterns', async () => {
     // Create config with all valid patterns
     await fs.writeFile(path.join(testDir, '.gitignore'), `*.log`);
