@@ -171,11 +171,14 @@ describe('credoParser', () => {
     );
   });
 
-  it('should match a files glob without a slash at any depth', () => {
-    const content = '%{configs: [%{files: %{included: ["*.ex"]}}]}';
+  it('should not match a files glob without a slash at any depth', () => {
+    const star = '%{configs: [%{files: %{included: ["*.ex"]}}]}';
 
-    expect(stale('.credo.exs', content)).toEqual([]);
-    expect(stale('config/.credo.exs', content)).toEqual([]);
+    expect(stale('.credo.exs', star)).toEqual(['1:*.ex']);
+    expect(stale('config/.credo.exs', star)).toEqual(['1:*.ex']);
+
+    const braces = '%{configs: [%{files: %{included: ["{lib,test}/", "{src,web}/"]}}]}';
+    expect(stale('config/.credo.exs', braces)).toEqual(['1:{src,web}/']);
   });
 
   it('should keep requires strings relative to the config directory', () => {

@@ -34,7 +34,7 @@ export interface Pattern {
   column?: number;
   /** Whether this is a negated pattern (e.g., !pattern) */
   negated?: boolean;
-  /** Whether the pattern is anchored to the config directory (e.g., /pattern in an ignore file) */
+  /** Whether the pattern is anchored to the directory it resolves against (e.g., /pattern in an ignore file, a credo files glob) */
   anchored?: boolean;
   /** Whether the pattern matches at any depth below the config directory (e.g., name in an ignore file or in flake8 exclude) */
   anyDepth?: boolean;

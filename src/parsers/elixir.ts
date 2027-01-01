@@ -155,8 +155,9 @@ function parseCredoConfig(filename: string, content: string): Pattern[] {
           type,
           line: lineNum,
           column: (match.index ?? 0) + 1,
-          // Credo files strings name files or directories, from the project directory
-          ...(key[2] && { basePath: projectDir, matchDirectories: true })
+          // Credo files strings name files or directories directly under the project directory
+          // (Path.expand + Path.wildcard in lib/credo/sources.ex)
+          ...(key[2] && { anchored: true, basePath: projectDir, matchDirectories: true })
         });
       }
     }

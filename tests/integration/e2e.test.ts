@@ -235,6 +235,23 @@ source = ["ghost"]
     expect(findings.map((f) => [f.pattern, f.reason])).toEqual([['lib/', 'file_not_found']]);
   });
 
+  it('should match a credo files glob without a slash only in the project directory', async () => {
+    await touch('lib/a.ex');
+    await fs.mkdir(path.join(testDir, 'config'), { recursive: true });
+    await fs.writeFile(
+      path.join(testDir, 'config/.credo.exs'),
+      '%{configs: [%{files: %{included: ["*.ex"]}}]}'
+    );
+
+    expect(
+      (await run()).findings.filter((f) => f.parser === 'credo').map((f) => f.pattern)
+    ).toEqual(['*.ex']);
+
+    await touch('root.ex');
+
+    expect((await run()).findings.filter((f) => f.parser === 'credo')).toEqual([]);
+  });
+
   it('should not report findings for valid patterns', async () => {
     // Create config with all valid patterns
     await fs.writeFile(path.join(testDir, '.gitignore'), `*.log`);
