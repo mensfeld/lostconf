@@ -43,7 +43,7 @@ describe('credoParser', () => {
     const patterns = credoParser.parse('.credo.exs', content);
 
     expect(patterns.map((p) => [p.value, p.type, p.absolutePathRegex, p.basePath])).toEqual([
-      ['lib/', PatternType.PATH, undefined, undefined],
+      ['lib/', PatternType.PATH, undefined, '.'],
       ['/_build/', PatternType.REGEX, true, '.'],
       ['/deps/', PatternType.REGEX, true, '.'],
       ['/node_modules/', PatternType.REGEX, true, '.']

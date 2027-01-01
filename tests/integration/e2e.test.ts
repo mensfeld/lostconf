@@ -168,6 +168,43 @@ source = ["ghost"]
     expect(findings.filter((f) => f.parser === 'credo')).toEqual([]);
   });
 
+  it('should not report the credo gen.config default files as stale', async () => {
+    await touch('lib/a.ex');
+    await touch('src/a.ex');
+    await touch('test/a_test.exs');
+    await touch('web/a.ex');
+    await touch('apps/web/lib/web.ex');
+    await touch('apps/web/src/web.ex');
+    await touch('apps/web/test/web_test.exs');
+    await touch('apps/web/web/web.ex');
+    await touch('_build/a');
+    await touch('deps/jason/mix.exs');
+    await touch('node_modules/a');
+    // The files map of `mix credo gen.config`, verbatim
+    const config = `%{configs: [%{
+  name: "default",
+  files: %{
+    included: [
+      "lib/",
+      "src/",
+      "test/",
+      "web/",
+      "apps/*/lib/",
+      "apps/*/src/",
+      "apps/*/test/",
+      "apps/*/web/"
+    ],
+    excluded: [~r"/_build/", ~r"/deps/", ~r"/node_modules/"]
+  }
+}]}`;
+    await fs.mkdir(path.join(testDir, 'config'), { recursive: true });
+    await fs.writeFile(path.join(testDir, 'config/.credo.exs'), config);
+
+    const findings = (await run()).findings;
+
+    expect(findings.filter((f) => f.parser === 'credo')).toEqual([]);
+  });
+
   it('should not report findings for valid patterns', async () => {
     // Create config with all valid patterns
     await fs.writeFile(path.join(testDir, '.gitignore'), `*.log`);
