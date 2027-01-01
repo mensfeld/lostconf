@@ -180,6 +180,23 @@ export function pathExists(tree: FileTree, targetPath: string): boolean {
 }
 
 /**
+ * Stat a path built from config text. Text that cannot name an existing file (a name too
+ * long for the file system, a NUL byte, a symlink loop) counts as absent; other errors
+ * mean the check cannot be trusted and propagate.
+ */
+function statConfigPath(fullPath: string): fs.Stats | undefined {
+  try {
+    return fs.statSync(fullPath, { throwIfNoEntry: false });
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENAMETOOLONG' || code === 'ERR_INVALID_ARG_VALUE' || code === 'ELOOP') {
+      return undefined;
+    }
+    throw err;
+  }
+}
+
+/**
  * Check if a path is inside a default-ignored directory that exists.
  * The scan skips those directories, so their contents count as present
  * without a deeper lookup.
@@ -189,12 +206,7 @@ export function existsInIgnoredDirectory(tree: FileTree, targetPath: string): bo
   for (let i = 0; i < parts.length; i++) {
     if (DEFAULT_IGNORE_DIRECTORIES.has(parts[i])) {
       const dir = path.join(tree.basePath, ...parts.slice(0, i + 1));
-      try {
-        return fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true;
-      } catch {
-        // The path can be any config text, e.g. a regex too long for a file name (ENAMETOOLONG)
-        return false;
-      }
+      return statConfigPath(dir)?.isDirectory() === true;
     }
   }
   return false;
@@ -215,10 +227,8 @@ function existsThroughDirectorySymlink(
   for (let i = 0; i < parts.length - 1; i++) {
     current = current ? `${current}/${parts[i]}` : parts[i];
     if (tree.directorySymlinks.has(current)) {
-      const fullPath = path.join(tree.basePath, normalized);
-      return directoryOnly
-        ? fs.statSync(fullPath, { throwIfNoEntry: false })?.isDirectory() === true
-        : fs.existsSync(fullPath);
+      const stats = statConfigPath(path.join(tree.basePath, normalized));
+      return directoryOnly ? stats?.isDirectory() === true : stats !== undefined;
     }
   }
   return false;

@@ -86,7 +86,7 @@ npx lostconf --include "**/tsconfig.json"
 
 - `-f, --format <fmt>` - Output format: `text` (default), `json`, or `sarif`
 - `-o, --output <file>` - Write results to file instead of stdout
-- `--fail-on-stale` - Exit with code 1 if stale patterns are found (useful for CI)
+- `--fail-on-stale` - Exit with code 1 if stale patterns are found, or 2 if a config file could not be checked (useful for CI)
 - `-q, --quiet` - Suppress non-error output
 - `-v, --verbose` - Show detailed debug information
 
@@ -266,7 +266,7 @@ Options:
   -o, --output <file>  Write to file instead of stdout
   --include <glob...>  Only check matching config files
   --exclude <glob...>  Skip matching config files
-  --fail-on-stale      Exit code 1 if stale patterns found
+  --fail-on-stale      Exit code 1 if stale patterns found, 2 if a config could not be checked
   -q, --quiet          Suppress non-error output
   -v, --verbose        Show debug info
   -h, --help           Show help
@@ -384,7 +384,7 @@ repos:
 |------|-------------|
 | 0 | Success (no stale patterns, or `--fail-on-stale` not set) |
 | 1 | Stale patterns found (when `--fail-on-stale` is set) |
-| 2 | Error (invalid arguments, file read errors, etc.) |
+| 2 | Error (invalid arguments, a config file that could not be checked with `--fail-on-stale`, etc.) |
 
 ## Programmatic API
 
@@ -406,6 +406,10 @@ async function checkConfigs() {
 
   for (const finding of result.findings) {
     console.log(`${finding.file}:${finding.line} - ${finding.pattern}`);
+  }
+
+  for (const error of result.errors ?? []) {
+    console.error(`Could not check ${error.path}: ${error.message}`);
   }
 }
 

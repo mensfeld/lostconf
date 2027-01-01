@@ -8,7 +8,8 @@ import type { Formatter } from './formatter.js';
 /** JSON formatter */
 export const jsonFormatter: Formatter = {
   format(result: ValidationResult): string {
-    return JSON.stringify(result, null, 2);
+    // The JSON schema is findings and summary; failed configs go to stderr
+    return JSON.stringify({ findings: result.findings, summary: result.summary }, null, 2);
   }
 };
 

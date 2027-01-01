@@ -33,7 +33,7 @@ Options:
   --exclude-parsers <name>       Skip specific parsers (repeatable, e.g., gitignore prettierignore)
   --min-severity <level>         Minimum severity to show: low, medium, high (default: "medium")
   --show-all                     Show all findings including low severity (same as --min-severity=low)
-  --fail-on-stale                Exit code 1 if stale patterns found
+  --fail-on-stale                Exit code 1 if stale patterns found, 2 if a config could not be checked
   -q, --quiet                    Suppress non-error output
   -v, --verbose                  Show debug info
   --no-progress                  Disable progress indicator
@@ -210,7 +210,8 @@ async function run(paths: string[], options: CliOptions): Promise<void> {
     summary: {
       total: filteredFindings.length,
       files: new Set(filteredFindings.map((f) => f.file)).size
-    }
+    },
+    errors: rawResult.errors ?? []
   };
 
   // Format output
@@ -232,9 +233,19 @@ async function run(paths: string[], options: CliOptions): Promise<void> {
     console.log(formatted);
   }
 
+  // Report configs that could not be checked
+  for (const error of result.errors) {
+    console.error(`Error: ${error.path}: ${error.message}`);
+  }
+
   // Exit code
-  if (failOnStale && result.findings.length > 0) {
-    process.exit(1);
+  if (failOnStale) {
+    if (result.findings.length > 0) {
+      process.exit(1);
+    }
+    if (result.errors.length > 0) {
+      process.exit(2);
+    }
   }
 }
 

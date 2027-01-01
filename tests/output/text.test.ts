@@ -75,4 +75,25 @@ describe.each([
       `○ commons/jest.config.json:4  ${pattern}  no matches`
     );
   });
+
+  it('should not claim a clean run when configs could not be checked', () => {
+    const formatEmpty = (count: number) =>
+      stripAnsi(
+        formatter.format({
+          findings: [],
+          summary: { total: 0, files: 0 },
+          errors: Array.from({ length: count }, (_unused, i) => ({
+            path: `.gitignore${i}`,
+            message: 'boom'
+          }))
+        })
+      );
+
+    expect(formatEmpty(1)).toBe(
+      'No stale patterns found in the checked configs (1 config could not be checked)'
+    );
+    expect(formatEmpty(2)).toBe(
+      'No stale patterns found in the checked configs (2 configs could not be checked)'
+    );
+  });
 });

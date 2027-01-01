@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
-import { scanFileTree, FileTree } from '../../src/filetree/scanner.js';
+import { scanFileTree, pathExists, FileTree } from '../../src/filetree/scanner.js';
 
 describe('scanFileTree', () => {
   describe('default-ignored directories', () => {
@@ -92,6 +92,46 @@ describe('scanFileTree', () => {
     it('should list a .git file and not a .git directory as a file', () => {
       expect([...tree.files]).toEqual(['sub/.git']);
       expect([...tree.directories].sort()).toEqual(['.git', 'sub']);
+    });
+  });
+
+  describe('pathExists', () => {
+    let tree: FileTree;
+
+    beforeAll(async () => {
+      const basePath = await fs.mkdtemp(path.join(os.tmpdir(), 'lostconf-'));
+      await fs.mkdir(path.join(basePath, 'real'));
+      await fs.writeFile(path.join(basePath, 'real', 'a.js'), '');
+      await fs.symlink('real', path.join(basePath, 'link'));
+      tree = await scanFileTree({ paths: [basePath] });
+    });
+
+    afterAll(async () => {
+      await fs.chmod(path.join(tree.basePath, 'real'), 0o755);
+      await fs.rm(tree.basePath, { recursive: true, force: true });
+    });
+
+    it('should count a path too long for the file system below a directory symlink as not present', () => {
+      expect(pathExists(tree, `link/${'x'.repeat(256)}/`)).toBe(false);
+    });
+
+    it('should propagate a file system error that is not a too-long name', async () => {
+      await fs.chmod(path.join(tree.basePath, 'real'), 0);
+      try {
+        expect(() => pathExists(tree, 'link/gone.js')).toThrow(/EACCES/);
+      } finally {
+        await fs.chmod(path.join(tree.basePath, 'real'), 0o755);
+      }
+    });
+
+    it('should propagate a file system error below an unsearchable parent of an ignored directory', async () => {
+      await fs.mkdir(path.join(tree.basePath, 'noperm'));
+      await fs.chmod(path.join(tree.basePath, 'noperm'), 0);
+      try {
+        expect(() => pathExists(tree, 'noperm/vendor/x')).toThrow(/EACCES/);
+      } finally {
+        await fs.chmod(path.join(tree.basePath, 'noperm'), 0o755);
+      }
     });
   });
 });
