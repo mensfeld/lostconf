@@ -756,6 +756,35 @@ src/**/*.tmp`
       expect(result.errors ?? []).toEqual([]);
       expect(result.findings.map((f) => f.pattern)).toEqual([tooLong]);
     });
+
+    it('should report a path behind a symlink loop through a directory symlink as stale', async () => {
+      await fs.mkdir(path.join(testDir, 'real'));
+      await fs.symlink('loop', path.join(testDir, 'real', 'loop'));
+      await fs.symlink('real', path.join(testDir, 'link'));
+      await fs.writeFile(path.join(testDir, '.gitignore'), 'link/loop\ngone.txt\n');
+
+      const result = await run();
+
+      expect(result.errors ?? []).toEqual([]);
+      expect(result.findings.map((f) => f.pattern)).toEqual(['link/loop', 'gone.txt']);
+    });
+
+    it('should report paths behind a looping default-ignored symlink as stale', async () => {
+      await fs.symlink('node_modules', path.join(testDir, 'node_modules'));
+      await fs.writeFile(
+        path.join(testDir, '.gitignore'),
+        'node_modules/\nnode_modules/**/*.js\ngone.txt\n'
+      );
+
+      const result = await run();
+
+      expect(result.errors ?? []).toEqual([]);
+      expect(result.findings.map((f) => f.pattern)).toEqual([
+        'node_modules/',
+        'node_modules/**/*.js',
+        'gone.txt'
+      ]);
+    });
   });
 
   describe('default-ignored directories', () => {
@@ -1168,7 +1197,7 @@ per-file-ignores = settings.py:F401
 
       expect(result.findings).toHaveLength(0);
       expect(result.summary).toEqual({ total: 0, files: 0 });
-      expect(result.errors?.map((e) => e.path).sort()).toEqual(['.gitignore', 'throwing.json']);
+      expect(result.errors?.map((e) => e.path)).toEqual(['.gitignore', 'throwing.json']);
     });
 
     it('should report no errors when every config is checked', async () => {

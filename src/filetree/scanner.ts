@@ -181,15 +181,15 @@ export function pathExists(tree: FileTree, targetPath: string): boolean {
 
 /**
  * Stat a path built from config text. Text that cannot name an existing file (a name too
- * long for the file system, a NUL byte) counts as absent; other errors mean the check
- * cannot be trusted and propagate.
+ * long for the file system, a NUL byte, a symlink loop) counts as absent; other errors
+ * mean the check cannot be trusted and propagate.
  */
 function statConfigPath(fullPath: string): fs.Stats | undefined {
   try {
     return fs.statSync(fullPath, { throwIfNoEntry: false });
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
-    if (code === 'ENAMETOOLONG' || code === 'ERR_INVALID_ARG_VALUE') {
+    if (code === 'ENAMETOOLONG' || code === 'ERR_INVALID_ARG_VALUE' || code === 'ELOOP') {
       return undefined;
     }
     throw err;

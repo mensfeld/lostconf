@@ -407,6 +407,10 @@ async function checkConfigs() {
   for (const finding of result.findings) {
     console.log(`${finding.file}:${finding.line} - ${finding.pattern}`);
   }
+
+  for (const error of result.errors ?? []) {
+    console.error(`Could not check ${error.path}: ${error.message}`);
+  }
 }
 
 checkConfigs();

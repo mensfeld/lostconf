@@ -435,7 +435,20 @@ describe('CLI Integration Tests', () => {
       const { stderr } = await runCli(`${testDir} --verbose`);
 
       expect(stderr).toContain('Error: .gitignore');
+      expect(stderr).toContain('Could not be checked');
       expect(stderr.split('EACCES').length - 1).toBe(1);
+    });
+
+    it('should keep the error line on stderr with --quiet', async () => {
+      await makeUnreadable('.gitignore');
+
+      const { stdout, stderr, code } = await runCli(
+        `${testDir} --quiet --fail-on-stale --no-progress`
+      );
+
+      expect(code).toBe(2);
+      expect(stdout).toBe('');
+      expect(stderr).toContain('Error: .gitignore');
     });
   });
 });

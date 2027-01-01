@@ -94,7 +94,7 @@ export interface ConfigError {
 export interface ValidationResult {
   findings: Finding[];
   summary: Summary;
-  /** Config files that could not be checked, in processing order */
+  /** Config files that could not be checked, sorted by path */
   errors?: ConfigError[];
 }
 

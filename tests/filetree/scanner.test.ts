@@ -123,5 +123,15 @@ describe('scanFileTree', () => {
         await fs.chmod(path.join(tree.basePath, 'real'), 0o755);
       }
     });
+
+    it('should propagate a file system error below an unsearchable parent of an ignored directory', async () => {
+      await fs.mkdir(path.join(tree.basePath, 'noperm'));
+      await fs.chmod(path.join(tree.basePath, 'noperm'), 0);
+      try {
+        expect(() => pathExists(tree, 'noperm/vendor/x')).toThrow(/EACCES/);
+      } finally {
+        await fs.chmod(path.join(tree.basePath, 'noperm'), 0o755);
+      }
+    });
   });
 });

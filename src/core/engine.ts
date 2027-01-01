@@ -115,6 +115,8 @@ export function createEngine(parsers: Parser[], options: EngineOptions): Engine 
             log(`  ${findings.length} stale patterns`);
           }
         } catch (err) {
+          // the message goes to stderr from the CLI, printed once
+          log('  Could not be checked');
           errors.push({
             path: config.path,
             message: err instanceof Error ? err.message : String(err)
@@ -128,8 +130,9 @@ export function createEngine(parsers: Parser[], options: EngineOptions): Engine 
         process.stderr.write(`Processed ${configs.length} config files\n\n`);
       }
 
-      // Config discovery order varies between runs; sort so output is byte-stable
+      // Config discovery order varies between runs; sort findings and errors so output is byte-stable
       allFindings.sort(compareFindings);
+      errors.sort((a, b) => compareStrings(a.path, b.path));
 
       return {
         findings: allFindings,
