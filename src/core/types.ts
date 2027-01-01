@@ -34,7 +34,7 @@ export interface Pattern {
   column?: number;
   /** Whether this is a negated pattern (e.g., !pattern) */
   negated?: boolean;
-  /** Whether the pattern is anchored to the config directory (e.g., /pattern in an ignore file) */
+  /** Whether the pattern is anchored to the directory it resolves against (e.g., /pattern in an ignore file, a credo files glob) */
   anchored?: boolean;
   /** Whether the pattern matches at any depth below the config directory (e.g., name in an ignore file or in flake8 exclude) */
   anyDepth?: boolean;
@@ -50,7 +50,7 @@ export interface Pattern {
   resolvedValue?: string;
   /** Whether a regex is tested against the absolute path of files and directories (e.g., Jest ignore patterns) */
   absolutePathRegex?: boolean;
-  /** Directory, relative to the scan root, that an absolutePathRegex regex is limited to (e.g., the Jest rootDir) */
+  /** Directory, relative to the scan root, that a relative path or glob resolves against instead of the config directory, or that an absolutePathRegex regex is limited to (e.g., the Jest rootDir, credo's project directory) */
   basePath?: string;
 }
 

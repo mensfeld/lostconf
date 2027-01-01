@@ -17,14 +17,14 @@ const REGEX_SIGIL =
   /~[rR](?:"((?:[^"\\]|\\.)*)"|\/((?:[^/\\]|\\.)*)\/|\{((?:[^}\\]|\\.)*)\})([a-zA-Z]*)/g;
 
 /**
- * Offset ranges of every `files: %{...}` map and `requires: [...]` list. Only they hold files
- * (`included`/`excluded` filters, required check sources); every other `~r`/`~R` (e.g. a check's
- * `ignore_names`) matches module or other names.
+ * Offset ranges of every `files: %{...}` map and `requires: [...]` list, each with whether it is
+ * a `files` map. Only they hold files (`included`/`excluded` filters, required check sources);
+ * every other `~r`/`~R` (e.g. a check's `ignore_names`) matches module or other names.
  */
-function findFileKeyRanges(content: string): [number, number][] {
-  const ranges: [number, number][] = [];
-  const open: { start: number; depth: number }[] = [];
-  const fileKey = /(?:files:\s*%\{|requires:\s*\[)/y;
+function findFileKeyRanges(content: string): [number, number, boolean][] {
+  const ranges: [number, number, boolean][] = [];
+  const open: { start: number; depth: number; files: boolean }[] = [];
+  const fileKey = /(files:\s*%\{)|(requires:\s*\[)/y;
   let depth = 0;
   let i = 0;
 
@@ -49,8 +49,9 @@ function findFileKeyRanges(content: string): [number, number][] {
     }
 
     fileKey.lastIndex = i;
-    if (!/\w/.test(content[i - 1] ?? '') && fileKey.test(content)) {
-      open.push({ start: i, depth });
+    const key = !/\w/.test(content[i - 1] ?? '') ? fileKey.exec(content) : null;
+    if (key) {
+      open.push({ start: i, depth, files: key[1] !== undefined });
       depth++;
       i = fileKey.lastIndex;
       continue;
@@ -63,7 +64,7 @@ function findFileKeyRanges(content: string): [number, number][] {
       const current = open[open.length - 1];
       if (current && current.depth === depth) {
         open.pop();
-        ranges.push([current.start, i]);
+        ranges.push([current.start, i, current.files]);
       }
     }
     i++;
@@ -93,8 +94,8 @@ function parseCredoConfig(filename: string, content: string): Pattern[] {
     path.posix.basename(configDir) === 'config' ? path.posix.dirname(configDir) : configDir;
   const lines = content.split('\n');
   const ranges = findFileKeyRanges(content);
-  const inFileKey = (offset: number) =>
-    ranges.some(([start, end]) => offset > start && offset < end);
+  const fileKeyAt = (offset: number) =>
+    ranges.find(([start, end]) => offset > start && offset < end);
   let lineStart = 0;
 
   for (let i = 0; i < lines.length; i++) {
@@ -107,7 +108,7 @@ function parseCredoConfig(filename: string, content: string): Pattern[] {
       const index = match.index ?? 0;
       const value = match[1] ?? match[2] ?? match[3];
       // Modifiers (i, x, ...) change what a flagless JS RegExp would match
-      if (!value || match[4] || !inFileKey(offset + index)) continue;
+      if (!value || match[4] || !fileKeyAt(offset + index)) continue;
 
       // ~r unescapes \" (Elixir drops \ before a closing delimiter); ~R does not unescape
       // it (Elixir deprecates that escape, gone in v2.0), so the unicode check skips it
@@ -139,7 +140,8 @@ function parseCredoConfig(filename: string, content: string): Pattern[] {
     const stringMatches = strings.matchAll(/"([^"]+)"/g);
     for (const match of stringMatches) {
       const value = match[1];
-      if (!value || !inFileKey(offset + (match.index ?? 0))) continue;
+      const key = fileKeyAt(offset + (match.index ?? 0));
+      if (!value || !key) continue;
 
       // Skip if it's part of a config key or looks like a URL
       if (value.includes(':') || value.startsWith('http')) continue;
@@ -152,7 +154,10 @@ function parseCredoConfig(filename: string, content: string): Pattern[] {
           value,
           type,
           line: lineNum,
-          column: (match.index ?? 0) + 1
+          column: (match.index ?? 0) + 1,
+          // Credo files strings name files or directories directly under the project directory
+          // (Path.expand + Path.wildcard in lib/credo/sources.ex)
+          ...(key[2] && { anchored: true, basePath: projectDir, matchDirectories: true })
         });
       }
     }

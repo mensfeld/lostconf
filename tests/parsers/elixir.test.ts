@@ -43,7 +43,7 @@ describe('credoParser', () => {
     const patterns = credoParser.parse('.credo.exs', content);
 
     expect(patterns.map((p) => [p.value, p.type, p.absolutePathRegex, p.basePath])).toEqual([
-      ['lib/', PatternType.PATH, undefined, undefined],
+      ['lib/', PatternType.PATH, undefined, '.'],
       ['/_build/', PatternType.REGEX, true, '.'],
       ['/deps/', PatternType.REGEX, true, '.'],
       ['/node_modules/', PatternType.REGEX, true, '.']
@@ -138,6 +138,56 @@ describe('credoParser', () => {
     expect(credoParser.parse('apps/config_x/.credo.exs', content)[0].basePath).toBe(
       'apps/config_x'
     );
+  });
+
+  it('should resolve the files strings of a config in a config directory against the project directory', () => {
+    const included = '%{configs: [%{files: %{included: ["lib/", "apps/*/lib/"]}}]}';
+
+    expect(stale('config/.credo.exs', included)).toEqual([]);
+
+    const nested = '%{configs: [%{files: %{included: ["lib/"]}}]}';
+    expect(stale('apps/web/config/.credo.exs', nested)).toEqual([]);
+    expect(credoParser.parse('apps\\web\\config\\.credo.exs', nested)[0].basePath).toBe('apps/web');
+  });
+
+  it('should resolve the files strings of a root or nested config against its own directory', () => {
+    const nested = '%{configs: [%{files: %{included: ["lib/"]}}]}';
+
+    expect(stale('.credo.exs', nested)).toEqual([]);
+    expect(stale('apps/web/.credo.exs', nested)).toEqual([]);
+  });
+
+  it('should report files strings missing from the project directory as stale', () => {
+    const content =
+      '%{configs: [%{files: %{included: ["gone/", "apps/*/gone/"], excluded: ["missing/"]}}]}';
+
+    expect(stale('config/.credo.exs', content)).toEqual([
+      '1:gone/',
+      '1:apps/*/gone/',
+      '1:missing/'
+    ]);
+    expect(stale('config/.credo.exs', '%{configs: [%{files: %{excluded: ["deps/"]}}]}')).toEqual(
+      []
+    );
+  });
+
+  it('should not match a files glob without a slash at any depth', () => {
+    const star = '%{configs: [%{files: %{included: ["*.ex"]}}]}';
+
+    expect(stale('.credo.exs', star)).toEqual(['1:*.ex']);
+    expect(stale('config/.credo.exs', star)).toEqual(['1:*.ex']);
+
+    const braces = '%{configs: [%{files: %{included: ["{lib,test}/", "{src,web}/"]}}]}';
+    expect(stale('config/.credo.exs', braces)).toEqual(['1:{src,web}/']);
+  });
+
+  it('should keep requires strings relative to the config directory', () => {
+    const content = '%{configs: [%{requires: ["./lib/a.ex"]}]}';
+    const patterns = credoParser.parse('config/.credo.exs', content);
+
+    expect(patterns[0].basePath).toBeUndefined();
+    expect(patterns[0].matchDirectories).toBeUndefined();
+    expect(stale('config/.credo.exs', content)).toEqual(['1:./lib/a.ex']);
   });
 
   it('should match the default excluded regexes against absolute paths', () => {

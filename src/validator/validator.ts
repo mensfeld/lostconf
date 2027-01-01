@@ -43,10 +43,11 @@ export function validatePattern(
     return validateAnyDepthPathPattern(value, tree, configBasePath, pattern.matchDirectories);
   }
 
-  // Resolve pattern relative to config file location
+  // Resolve pattern relative to its base directory, the config file location unless it sets one
+  const basePath = pattern.basePath ?? configBasePath;
   let resolvedPattern = pattern.anyDepth ? path.join('**', value) : value;
-  if (configBasePath && !path.isAbsolute(value)) {
-    resolvedPattern = path.join(configBasePath, resolvedPattern);
+  if (basePath && !path.isAbsolute(value)) {
+    resolvedPattern = path.join(basePath, resolvedPattern);
   }
 
   switch (pattern.type) {
