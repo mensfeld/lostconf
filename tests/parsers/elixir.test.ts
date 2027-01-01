@@ -140,6 +140,53 @@ describe('credoParser', () => {
     );
   });
 
+  it('should resolve the files strings of a config in a config directory against the project directory', () => {
+    const included = '%{configs: [%{files: %{included: ["lib/", "apps/*/lib/"]}}]}';
+
+    expect(stale('config/.credo.exs', included)).toEqual([]);
+
+    const nested = '%{configs: [%{files: %{included: ["lib/"]}}]}';
+    expect(stale('apps/web/config/.credo.exs', nested)).toEqual([]);
+    expect(credoParser.parse('apps\\web\\config\\.credo.exs', nested)[0].basePath).toBe('apps/web');
+  });
+
+  it('should resolve the files strings of a root or nested config against its own directory', () => {
+    const nested = '%{configs: [%{files: %{included: ["lib/"]}}]}';
+
+    expect(stale('.credo.exs', nested)).toEqual([]);
+    expect(stale('apps/web/.credo.exs', nested)).toEqual([]);
+  });
+
+  it('should report files strings missing from the project directory as stale', () => {
+    const content =
+      '%{configs: [%{files: %{included: ["gone/", "apps/*/gone/"], excluded: ["missing/"]}}]}';
+
+    expect(stale('config/.credo.exs', content)).toEqual([
+      '1:gone/',
+      '1:apps/*/gone/',
+      '1:missing/'
+    ]);
+    expect(stale('config/.credo.exs', '%{configs: [%{files: %{excluded: ["deps/"]}}]}')).toEqual(
+      []
+    );
+  });
+
+  it('should match a files glob without a slash at any depth', () => {
+    const content = '%{configs: [%{files: %{included: ["*.ex"]}}]}';
+
+    expect(stale('.credo.exs', content)).toEqual([]);
+    expect(stale('config/.credo.exs', content)).toEqual([]);
+  });
+
+  it('should keep requires strings relative to the config directory', () => {
+    const content = '%{configs: [%{requires: ["./lib/a.ex"]}]}';
+    const patterns = credoParser.parse('config/.credo.exs', content);
+
+    expect(patterns[0].basePath).toBeUndefined();
+    expect(patterns[0].matchDirectories).toBeUndefined();
+    expect(stale('config/.credo.exs', content)).toEqual(['1:./lib/a.ex']);
+  });
+
   it('should match the default excluded regexes against absolute paths', () => {
     const content = `%{configs: [%{
   files: %{
