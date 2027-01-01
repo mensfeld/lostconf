@@ -6,6 +6,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createEngine } from '../../src/core/engine.js';
 import { discoverConfigs } from '../../src/core/discovery.js';
 import { getBuiltinParsers } from '../../src/parsers/index.js';
+import type { Parser } from '../../src/plugin/types.js';
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -742,6 +743,19 @@ src/**/*.tmp`
       expect(await configPaths()).toEqual([]);
       expect((await run()).findings).toHaveLength(0);
     });
+
+    it('should report a path too long for the file system through a directory symlink as stale', async () => {
+      await fs.mkdir(path.join(testDir, 'real'));
+      await fs.writeFile(path.join(testDir, 'real', 'a.rb'), '');
+      await fs.symlink('real', path.join(testDir, 'link'));
+      const tooLong = `link/${'x'.repeat(256)}/`;
+      await fs.writeFile(path.join(testDir, '.gitignore'), `${tooLong}\n`);
+
+      const result = await run();
+
+      expect(result.errors ?? []).toEqual([]);
+      expect(result.findings.map((f) => f.pattern)).toEqual([tooLong]);
+    });
   });
 
   describe('default-ignored directories', () => {
@@ -1112,6 +1126,57 @@ per-file-ignores = settings.py:F401
       expect(
         await staleValues('pyproject.toml', '[tool.coverage.run]\nomit = ["mypkg"]\n')
       ).toEqual(['mypkg']);
+    });
+  });
+
+  describe('configs that cannot be checked', () => {
+    const throwingParser = (thrown: unknown): Parser => ({
+      name: 'throwing',
+      filePatterns: ['throwing.json'],
+      parse: () => {
+        throw thrown;
+      }
+    });
+
+    const runWith = async (extra: Parser) =>
+      createEngine([extra, ...getBuiltinParsers()], { paths: [testDir], verbose: false }).run();
+
+    it('should record a config whose check raises and keep checking the others', async () => {
+      await fs.writeFile(path.join(testDir, 'throwing.json'), '{}');
+      await writeRubocop(testDir, ['gone/**']);
+
+      const result = await runWith(throwingParser(new Error('parser exploded')));
+
+      expect(result.errors).toEqual([{ path: 'throwing.json', message: 'parser exploded' }]);
+      expect(result.findings.map((f) => f.pattern)).toEqual(['gone/**']);
+    });
+
+    it('should record a thrown value that is not an Error by its string form', async () => {
+      await fs.writeFile(path.join(testDir, 'throwing.json'), '{}');
+
+      const result = await runWith(throwingParser('plain boom'));
+
+      expect(result.errors).toEqual([{ path: 'throwing.json', message: 'plain boom' }]);
+    });
+
+    it('should report every failed config when none can be checked', async () => {
+      await fs.writeFile(path.join(testDir, 'throwing.json'), '{}');
+      await fs.writeFile(path.join(testDir, '.gitignore'), 'stale\n');
+      await fs.chmod(path.join(testDir, '.gitignore'), 0);
+
+      const result = await runWith(throwingParser(new Error('boom')));
+
+      expect(result.findings).toHaveLength(0);
+      expect(result.summary).toEqual({ total: 0, files: 0 });
+      expect(result.errors?.map((e) => e.path).sort()).toEqual(['.gitignore', 'throwing.json']);
+    });
+
+    it('should report no errors when every config is checked', async () => {
+      await writeRubocop(testDir, ['gone/**']);
+
+      const result = await run();
+
+      expect(result.errors).toEqual([]);
     });
   });
 });

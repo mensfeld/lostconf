@@ -82,10 +82,20 @@ export interface Summary {
   files: number;
 }
 
+/** A config file that could not be checked */
+export interface ConfigError {
+  /** Config file path, as reported for findings from it */
+  path: string;
+  /** Message of the error that stopped the check */
+  message: string;
+}
+
 /** Complete validation result */
 export interface ValidationResult {
   findings: Finding[];
   summary: Summary;
+  /** Config files that could not be checked, in processing order */
+  errors?: ConfigError[];
 }
 
 /** CLI options */

@@ -9,6 +9,7 @@ export {
   Finding,
   StaleReason,
   Summary,
+  ConfigError,
   ValidationResult,
   CliOptions
 } from './core/types.js';

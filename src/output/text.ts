@@ -75,7 +75,17 @@ export const textFormatter: Formatter = {
     const lines: string[] = [];
 
     if (result.findings.length === 0) {
-      lines.push(green('No stale patterns found'));
+      const failed = result.errors?.length ?? 0;
+      if (failed > 0) {
+        const configText = failed === 1 ? 'config' : 'configs';
+        lines.push(
+          green(
+            `No stale patterns found in the checked configs (${failed} ${configText} could not be checked)`
+          )
+        );
+      } else {
+        lines.push(green('No stale patterns found'));
+      }
       return lines.join('\n');
     }
 

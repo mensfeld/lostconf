@@ -35,6 +35,15 @@ describe('CLI Integration Tests', () => {
     return findings.map((f) => `${f.file}:${f.line}:${f.column ?? ''}:${f.pattern}`);
   };
 
+  const runCli = async (args: string) => {
+    try {
+      const { stdout, stderr } = await execAsync(`node ${cliPath} ${args}`);
+      return { stdout, stderr, code: 0 };
+    } catch (error: any) {
+      return { stdout: error.stdout ?? '', stderr: error.stderr ?? '', code: error.code };
+    }
+  };
+
   it('should run successfully with --help', async () => {
     const { stdout, stderr } = await execAsync(`node ${cliPath} --help`);
 
@@ -318,6 +327,115 @@ describe('CLI Integration Tests', () => {
       }
 
       expect(await findingKeys()).toEqual(['B/.gitignore:1:1:stale-B', 'a/.gitignore:1:1:stale-a']);
+    });
+  });
+
+  describe('configs that cannot be checked', () => {
+    const makeUnreadable = async (file: string) => {
+      await fs.writeFile(path.join(testDir, file), 'stale\n');
+      await fs.chmod(path.join(testDir, file), 0);
+    };
+
+    const writeStaleRubocop = async () => {
+      await fs.writeFile(
+        path.join(testDir, '.rubocop.yml'),
+        'AllCops:\n  Exclude:\n    - gone/**\n'
+      );
+    };
+
+    it('should report the unreadable config on stderr and exit 2 with --fail-on-stale', async () => {
+      await makeUnreadable('.gitignore');
+
+      const { stdout, stderr, code } = await runCli(`${testDir} --fail-on-stale --no-progress`);
+
+      expect(code).toBe(2);
+      expect(stderr).toContain('Error: .gitignore');
+      expect(stderr).toContain('EACCES');
+      expect(stdout).toContain('could not be checked');
+      expect(stdout.trim()).not.toBe('No stale patterns found');
+    });
+
+    it('should exit 0 with an unreadable config without --fail-on-stale', async () => {
+      await makeUnreadable('.gitignore');
+
+      const { stderr, code } = await runCli(`${testDir} --no-progress`);
+
+      expect(code).toBe(0);
+      expect(stderr).toContain('Error: .gitignore');
+    });
+
+    it('should exit 0 with stale findings and an unreadable config without --fail-on-stale', async () => {
+      await makeUnreadable('.gitignore');
+      await writeStaleRubocop();
+
+      const { stdout, stderr, code } = await runCli(`${testDir} --no-progress`);
+
+      expect(code).toBe(0);
+      expect(stdout).toContain('gone/**');
+      expect(stderr).toContain('Error: .gitignore');
+    });
+
+    it('should keep the findings of other configs and exit 1 with --fail-on-stale', async () => {
+      await makeUnreadable('.gitignore');
+      await writeStaleRubocop();
+
+      const { stdout, stderr, code } = await runCli(`${testDir} --fail-on-stale --no-progress`);
+
+      expect(code).toBe(1);
+      expect(stdout).toContain('gone/**');
+      expect(stderr).toContain('Error: .gitignore');
+    });
+
+    it('should keep JSON output valid with the error only on stderr', async () => {
+      await makeUnreadable('.gitignore');
+      await writeStaleRubocop();
+
+      const { stdout, stderr, code } = await runCli(
+        `${testDir} --format json --fail-on-stale --no-progress`
+      );
+
+      const result = JSON.parse(stdout);
+      expect(result.findings.map((f: any) => f.pattern)).toEqual(['gone/**']);
+      expect(result.summary).toEqual({ total: 1, files: 1 });
+      expect(stdout).not.toContain('EACCES');
+      expect(stderr).toContain('Error: .gitignore');
+      expect(code).toBe(1);
+    });
+
+    it('should keep SARIF output valid and exit 2 when only a failed config is present', async () => {
+      await makeUnreadable('.gitignore');
+
+      const { stdout, stderr, code } = await runCli(
+        `${testDir} --format sarif --fail-on-stale --no-progress`
+      );
+
+      const result = JSON.parse(stdout);
+      expect(result.version).toBe('2.1.0');
+      expect(result.runs[0].results).toHaveLength(0);
+      expect(stdout).not.toContain('EACCES');
+      expect(stderr).toContain('Error: .gitignore');
+      expect(code).toBe(2);
+    });
+
+    it('should report one line per failed config', async () => {
+      await makeUnreadable('.gitignore');
+      await makeUnreadable('.prettierignore');
+
+      const { stderr, code } = await runCli(`${testDir} --fail-on-stale --no-progress`);
+
+      expect(stderr).toContain('Error: .gitignore');
+      expect(stderr).toContain('Error: .prettierignore');
+      expect(stderr.split('EACCES').length - 1).toBe(2);
+      expect(code).toBe(2);
+    });
+
+    it('should not repeat the error line with --verbose', async () => {
+      await makeUnreadable('.gitignore');
+
+      const { stderr } = await runCli(`${testDir} --verbose`);
+
+      expect(stderr).toContain('Error: .gitignore');
+      expect(stderr.split('EACCES').length - 1).toBe(1);
     });
   });
 });
