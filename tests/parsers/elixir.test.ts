@@ -324,12 +324,38 @@ describe('credoParser', () => {
       const content = `%{configs: [%{
   files: %{
     excluded: [~r"/deps/", # ${junk}
-      "lib/"]
-  }
+      "lib/"],
+    included: ["src/"]
+  },
+  checks: [{A, "other/"}]
+}]}`;
+      const patterns = credoParser.parse('.credo.exs', content);
+
+      expect(patterns.map((p) => p.value)).toEqual(['/deps/', 'lib/', 'src/']);
+    }
+  });
+
+  it('should not treat a question mark at the end of a word as a character literal', () => {
+    const content = `%{configs: [%{
+  valid?
+  files: %{included: ["lib/"]}
 }]}`;
 
-      expect(stale('.credo.exs', content)).toEqual([]);
-    }
+    expect(credoParser.parse('.credo.exs', content).map((p) => [p.value, p.line])).toEqual([
+      ['lib/', 3]
+    ]);
+  });
+
+  it('should read entries after a character literal', () => {
+    const hash = '%{configs: [%{files: %{included: [?#, "lib/"]}}]}';
+    const quote = '%{configs: [%{a: ?", files: %{included: ["lib/"]}}]}';
+    const charlist = '%{configs: [%{a: ?\', files: %{included: ["lib/"]}}]}';
+    const backslash = '%{configs: [%{files: %{included: [?\\\\, "lib/"]}}]}';
+
+    expect(credoParser.parse('.credo.exs', hash).map((p) => p.value)).toEqual(['lib/']);
+    expect(credoParser.parse('.credo.exs', quote).map((p) => p.value)).toEqual(['lib/']);
+    expect(credoParser.parse('.credo.exs', charlist).map((p) => p.value)).toEqual(['lib/']);
+    expect(credoParser.parse('.credo.exs', backslash).map((p) => p.value)).toEqual(['lib/']);
   });
 
   it('should ignore a comment with two quotes that read as a path', () => {

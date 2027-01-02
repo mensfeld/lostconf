@@ -18,10 +18,11 @@ const REGEX_SIGIL =
 
 /**
  * Offset ranges of every `files: %{...}` map and `requires: [...]` list, each with whether it is
- * a `files` map, and `code`: `content` with every comment blanked to spaces. Only they hold files
- * (`included`/`excluded` filters, required check sources); every other `~r`/`~R` (e.g. a check's
- * `ignore_names`) matches module or other names. Comments are blanked in the same scan, so a `#`
- * inside a string, charlist or sigil is not read as one and offsets, lines and columns are kept.
+ * a `files` map, and `code`: `content` with every comment and character literal blanked to
+ * spaces. Only they hold files (`included`/`excluded` filters, required check sources); every
+ * other `~r`/`~R` (e.g. a check's `ignore_names`) matches module or other names. Comments are
+ * blanked in the same scan, so a `#` inside a string, charlist or sigil, or one that is itself
+ * a character literal (`?#`), is not read as one and offsets, lines and columns are kept.
  */
 function scanFile(content: string): { ranges: [number, number, boolean][]; code: string } {
   const ranges: [number, number, boolean][] = [];
@@ -33,6 +34,14 @@ function scanFile(content: string): { ranges: [number, number, boolean][]; code:
 
   while (i < content.length) {
     const char = content[i];
+
+    // ?# is a character literal, not a comment, and ?" does not open a string
+    if (char === '?' && !/\w/.test(content[i - 1] ?? '')) {
+      const stop = i + (content[i + 1] === '\\' ? 3 : 2);
+      chars.fill(' ', i, stop);
+      i = stop;
+      continue;
+    }
 
     if (char === '#') {
       const end = content.indexOf('\n', i);
