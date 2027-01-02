@@ -18,22 +18,36 @@ const REGEX_SIGIL =
 
 /**
  * Offset ranges of every `files: %{...}` map and `requires: [...]` list, each with whether it is
- * a `files` map. Only they hold files (`included`/`excluded` filters, required check sources);
- * every other `~r`/`~R` (e.g. a check's `ignore_names`) matches module or other names.
+ * a `files` map, and `code`: `content` with every comment and character literal blanked to
+ * spaces. Only they hold files (`included`/`excluded` filters, required check sources); every
+ * other `~r`/`~R` (e.g. a check's `ignore_names`) matches module or other names. Comments are
+ * blanked in the same scan, so a `#` inside a string, charlist or sigil, or one that is itself
+ * a character literal (`?#`), is not read as one and offsets, lines and columns are kept.
  */
-function findFileKeyRanges(content: string): [number, number, boolean][] {
+function scanFile(content: string): { ranges: [number, number, boolean][]; code: string } {
   const ranges: [number, number, boolean][] = [];
   const open: { start: number; depth: number; files: boolean }[] = [];
   const fileKey = /(files:\s*%\{)|(requires:\s*\[)/y;
+  const chars = content.split('');
   let depth = 0;
   let i = 0;
 
   while (i < content.length) {
     const char = content[i];
 
+    // ?# is a character literal, not a comment, and ?" does not open a string
+    if (char === '?' && !/\w/.test(content[i - 1] ?? '')) {
+      const stop = i + (content[i + 1] === '\\' ? 3 : 2);
+      chars.fill(' ', i, stop);
+      i = stop;
+      continue;
+    }
+
     if (char === '#') {
       const end = content.indexOf('\n', i);
-      i = end === -1 ? content.length : end;
+      const stop = end === -1 ? content.length : end;
+      chars.fill(' ', i, stop);
+      i = stop;
       continue;
     }
 
@@ -70,7 +84,7 @@ function findFileKeyRanges(content: string): [number, number, boolean][] {
     i++;
   }
 
-  return ranges;
+  return { ranges, code: chars.join('') };
 }
 
 /** Index just past the unescaped `closer` that ends a string or sigil body starting at `from` */
@@ -92,8 +106,8 @@ function parseCredoConfig(filename: string, content: string): Pattern[] {
   // Credo also reads config/.credo.exs, and resolves files from the project directory either way
   const projectDir =
     path.posix.basename(configDir) === 'config' ? path.posix.dirname(configDir) : configDir;
-  const lines = content.split('\n');
-  const ranges = findFileKeyRanges(content);
+  const { ranges, code } = scanFile(content);
+  const lines = code.split('\n');
   const fileKeyAt = (offset: number) =>
     ranges.find(([start, end]) => offset > start && offset < end);
   let lineStart = 0;
