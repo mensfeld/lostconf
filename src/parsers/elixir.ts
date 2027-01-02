@@ -18,7 +18,7 @@ const REGEX_SIGIL =
 
 /**
  * Offset ranges of every `files: %{...}` map and `requires: [...]` list, each with whether it is
- * a `files` map, and `content` with every comment blanked to spaces. Only they hold files
+ * a `files` map, and `code`: `content` with every comment blanked to spaces. Only they hold files
  * (`included`/`excluded` filters, required check sources); every other `~r`/`~R` (e.g. a check's
  * `ignore_names`) matches module or other names. Comments are blanked in the same scan, so a `#`
  * inside a string, charlist or sigil is not read as one and offsets, lines and columns are kept.
