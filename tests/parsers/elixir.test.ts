@@ -351,11 +351,15 @@ describe('credoParser', () => {
     const quote = '%{configs: [%{a: ?", files: %{included: ["lib/"]}}]}';
     const charlist = '%{configs: [%{a: ?\', files: %{included: ["lib/"]}}]}';
     const backslash = '%{configs: [%{files: %{included: [?\\\\, "lib/"]}}]}';
+    const escapedQuote = '%{configs: [%{a: ?\\", files: %{included: ["lib/"]}}]}';
+    const beforeBracket = '%{configs: [%{files: %{included: [?a]}, checks: [{A, "other/"}]}]}';
 
     expect(credoParser.parse('.credo.exs', hash).map((p) => p.value)).toEqual(['lib/']);
     expect(credoParser.parse('.credo.exs', quote).map((p) => p.value)).toEqual(['lib/']);
     expect(credoParser.parse('.credo.exs', charlist).map((p) => p.value)).toEqual(['lib/']);
     expect(credoParser.parse('.credo.exs', backslash).map((p) => p.value)).toEqual(['lib/']);
+    expect(credoParser.parse('.credo.exs', escapedQuote).map((p) => p.value)).toEqual(['lib/']);
+    expect(credoParser.parse('.credo.exs', beforeBracket).map((p) => p.value)).toEqual([]);
   });
 
   it('should ignore a comment with two quotes that read as a path', () => {
