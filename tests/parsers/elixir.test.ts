@@ -243,6 +243,104 @@ describe('credoParser', () => {
     ]);
   });
 
+  it('should ignore commented-out strings and sigils in the files map', () => {
+    const content = `%{configs: [%{
+  files: %{
+    included: [
+      "lib/",
+      # "gone/",
+      # ~r"/gone/",
+      # ~R"/gone/"
+    ],
+    excluded: [
+      ~r"/deps/",
+      # "gone/",
+      # ~r"/gone/",
+      # ~R"/gone/"
+    ]
+  }
+}]}`;
+
+    expect(stale('.credo.exs', content)).toEqual([]);
+  });
+
+  it('should ignore a comment after an active entry on the same line', () => {
+    const content = `%{configs: [%{
+  files: %{
+    excluded: ["lib/", # "gone/"
+      ~r"/deps/", # ~r"/gone/"
+      ~R"/deps/" # ~R"/gone/"
+    ]
+  }
+}]}`;
+
+    expect(stale('.credo.exs', content)).toEqual([]);
+  });
+
+  it('should report an active entry next to a comment at its own line and column', () => {
+    const content = `%{configs: [%{
+  files: %{
+    excluded: ["lib/", # "gone/"
+      "legacy/", ~r"/gone/"
+    ]
+  }
+}]}`;
+    const patterns = credoParser.parse('.credo.exs', content);
+
+    expect(patterns.map((p) => [p.value, p.type, p.line, p.column])).toEqual([
+      ['lib/', PatternType.PATH, 3, 16],
+      ['legacy/', PatternType.PATH, 4, 7],
+      ['/gone/', PatternType.REGEX, 4, 18]
+    ]);
+    expect(stale('.credo.exs', content)).toEqual(['4:legacy/', '4:/gone/']);
+  });
+
+  it('should not treat a hash inside a string or sigil as a comment', () => {
+    const content = '%{configs: [%{files: %{excluded: ["a#b/", ~r"#", ~r/#/, ~r{#}, "lib/"]}}]}';
+    const patterns = credoParser.parse('.credo.exs', content);
+
+    expect(patterns.map((p) => [p.value, p.type])).toEqual([
+      ['#', PatternType.REGEX],
+      ['#', PatternType.REGEX],
+      ['#', PatternType.REGEX],
+      ['a#b/', PatternType.PATH],
+      ['lib/', PatternType.PATH]
+    ]);
+  });
+
+  it('should not let a quote or bracket in a comment change the files map', () => {
+    for (const junk of ['"', "'", '[', ']', '{', '}']) {
+      const content = `%{configs: [%{
+  files: %{
+    excluded: [~r"/deps/", # ${junk}
+      "lib/"]
+  }
+}]}`;
+
+      expect(stale('.credo.exs', content)).toEqual([]);
+    }
+  });
+
+  it('should ignore a comment with two quotes that read as a path', () => {
+    const content = `%{configs: [%{
+  files: %{
+    excluded: ["lib/", # "x" "gone/"
+    ]
+  }
+}]}`;
+
+    expect(stale('.credo.exs', content)).toEqual([]);
+  });
+
+  it('should ignore a comment on the last line without a newline and in CRLF lines', () => {
+    const noNewline = '%{configs: [%{files: %{excluded: ["lib/"]}}]} # "gone/"';
+    const crlf =
+      '%{configs: [%{\r\n  files: %{\r\n    excluded: ["lib/", # "gone/"\r\n    ~r"/deps/"]\r\n  }\r\n}]}';
+
+    expect(stale('.credo.exs', noNewline)).toEqual([]);
+    expect(stale('.credo.exs', crlf)).toEqual([]);
+  });
+
   it('should not end the files map at a brace in a string or regex', () => {
     const content = `%{configs: [%{
   files: %{included: ["}"], excluded: [~r(^}]), "legacy/"]}
