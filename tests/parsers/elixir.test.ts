@@ -243,6 +243,16 @@ describe('credoParser', () => {
     ]);
   });
 
+  it('should ignore commented-out requires entries', () => {
+    const content = `%{configs: [%{
+  requires: ["./lib/a.ex"
+    # "./gone/x.ex"]
+}]}
+`;
+
+    expect(stale('.credo.exs', content)).toEqual([]);
+  });
+
   it('should ignore commented-out strings and sigils in the files map', () => {
     const content = `%{configs: [%{
   files: %{
@@ -270,6 +280,7 @@ describe('credoParser', () => {
     excluded: ["lib/", # "gone/"
       ~r"/deps/", # ~r"/gone/"
       ~R"/deps/" # ~R"/gone/"
+      ~R"a\\"b", # "gone2/"
     ]
   }
 }]}`;
@@ -289,10 +300,10 @@ describe('credoParser', () => {
 
     expect(patterns.map((p) => [p.value, p.type, p.line, p.column])).toEqual([
       ['lib/', PatternType.PATH, 3, 16],
-      ['legacy/', PatternType.PATH, 4, 7],
-      ['/gone/', PatternType.REGEX, 4, 18]
+      ['/gone/', PatternType.REGEX, 4, 18],
+      ['legacy/', PatternType.PATH, 4, 7]
     ]);
-    expect(stale('.credo.exs', content)).toEqual(['4:legacy/', '4:/gone/']);
+    expect(stale('.credo.exs', content)).toEqual(['4:/gone/', '4:legacy/']);
   });
 
   it('should not treat a hash inside a string or sigil as a comment', () => {
